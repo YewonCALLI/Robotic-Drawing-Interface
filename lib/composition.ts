@@ -96,11 +96,139 @@ type RenderOptions = {
 
 type Rect = { x: number; y: number; w: number; h: number };
 
+/** Receives the composition as short stroke pieces. `segment` ids group pieces of one straight source segment. */
+type Pen = {
+  piece: (ax: number, ay: number, bx: number, by: number, light: number, segment: number) => void;
+  /** Continuity broke (gap, new line or new tile). */
+  lift: () => void;
+};
+
+const canvasSize = (size: number, aspect: number) => {
+  const w = Math.max(1, Math.round(size * Math.min(1, aspect)));
+  return { w, h: Math.max(1, Math.round(w / aspect)) };
+};
+
+/** Liang–Barsky: clips segment a→b to rect. Returns [t0, t1] along the segment, or null if outside. */
+function clipToRect(ax: number, ay: number, bx: number, by: number, r: Rect): [number, number] | null {
+  const dx = bx - ax;
+  const dy = by - ay;
+  let t0 = 0;
+  let t1 = 1;
+  const edges: [number, number][] = [
+    [-dx, ax - r.x], [dx, r.x + r.w - ax],
+    [-dy, ay - r.y], [dy, r.y + r.h - ay],
+  ];
+  for (const [p, q] of edges) {
+    if (p === 0) {
+      if (q < 0) return null;
+      continue;
+    }
+    const t = q / p;
+    if (p < 0) { if (t > t1) return null; if (t > t0) t0 = t; }
+    else { if (t < t0) return null; if (t < t1) t1 = t; }
+  }
+  return [t0, t1];
+}
+
+/**
+ * Walks the whole composition (grid cells or layers) and hands every visible stroke piece to `pen`.
+ * Pieces are clipped to their tile, skipped where the source is brighter than the cutoff,
+ * and — in layers mode — skipped outside the layer that owns the pixel.
+ */
+function traceComposition(w: number, h: number, opts: RenderOptions, pen: Pen) {
+  const { source: src, layout, library, tone } = opts;
+  const data = src.getContext('2d')!.getImageData(0, 0, src.width, src.height).data;
+  const sourceIndex = (x: number, y: number) => {
+    const ix = Math.max(0, Math.min(src.width - 1, Math.floor((x / w) * src.width)));
+    const iy = Math.max(0, Math.min(src.height - 1, Math.floor((y / h) * src.height)));
+    return iy * src.width + ix;
+  };
+  const luminance = (p: number) => 0.2126 * data[p * 4] + 0.7152 * data[p * 4 + 1] + 0.0722 * data[p * 4 + 2];
+  const pathsFor = (presetId: string) => {
+    const preset = library.find((p) => p.id === presetId);
+    return preset ? preset.lines || builtin(preset.id, tone.spacing) : null;
+  };
+  const step = w / 180; // pieces are short so width and visibility can change along a line
+  let segmentId = 0;
+
+  const tile = (paths: Point[][], rect: Rect, rotation: number, include?: (p: number) => boolean) => {
+    const angle = (rotation * Math.PI) / 180;
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    const toCanvas = (px: number, py: number): [number, number] => {
+      const tx = ((px - 50) / 100) * rect.w;
+      const ty = ((py - 50) / 100) * rect.h;
+      return [rect.x + rect.w / 2 + tx * cos - ty * sin, rect.y + rect.h / 2 + tx * sin + ty * cos];
+    };
+    for (const line of paths) {
+      pen.lift();
+      for (let j = 1; j < line.length; j++) {
+        const [px, py] = toCanvas(...line[j - 1]);
+        const [qx, qy] = toCanvas(...line[j]);
+        const clip = clipToRect(px, py, qx, qy, rect);
+        if (!clip) {
+          pen.lift();
+          continue;
+        }
+        if (clip[0] > 0) pen.lift();
+        const fx = px + (qx - px) * clip[0];
+        const fy = py + (qy - py) * clip[0];
+        const tx = px + (qx - px) * clip[1];
+        const ty = py + (qy - py) * clip[1];
+        const n = Math.max(1, Math.ceil(Math.hypot(tx - fx, ty - fy) / step));
+        segmentId++;
+        for (let k = 0; k < n; k++) {
+          const ax = fx + ((tx - fx) * k) / n;
+          const ay = fy + ((ty - fy) * k) / n;
+          const bx = fx + ((tx - fx) * (k + 1)) / n;
+          const by = fy + ((ty - fy) * (k + 1)) / n;
+          const p = sourceIndex((ax + bx) / 2, (ay + by) / 2);
+          const light = luminance(p);
+          if ((include && !include(p)) || light > tone.threshold) {
+            pen.lift();
+            continue;
+          }
+          pen.piece(ax, ay, bx, by, light, segmentId);
+        }
+        if (clip[1] < 1) pen.lift();
+      }
+    }
+    pen.lift();
+  };
+
+  if (layout.kind === 'grid') {
+    const { cols, rows } = layout.grid;
+    const cw = w / cols;
+    const ch = h / rows;
+    layout.cells.forEach((cell, index) => {
+      const paths = pathsFor(cell.preset);
+      if (paths) tile(paths, { x: (index % cols) * cw, y: Math.floor(index / cols) * ch, w: cw, h: ch }, cell.rotation);
+    });
+    return;
+  }
+
+  // layers: tile each layer's pattern over the canvas, keeping only the pixels that layer owns
+  const { owner, layers, tiles } = layout;
+  if (owner.length !== src.width * src.height) return;
+  const ts = w / tiles;
+  const bounds = layerBounds(owner, src.width, src.height, layers.length);
+  layers.forEach((layer, li) => {
+    const paths = layer.preset ? pathsFor(layer.preset) : null;
+    const b = bounds[li];
+    if (!paths || !b) return;
+    const c0 = Math.floor(((b[0] / src.width) * w) / ts);
+    const c1 = Math.floor((((b[2] + 1) / src.width) * w) / ts);
+    const r0 = Math.floor(((b[1] / src.height) * h) / ts);
+    const r1 = Math.floor((((b[3] + 1) / src.height) * h) / ts);
+    for (let r = r0; r <= r1; r++)
+      for (let c = c0; c <= c1; c++) tile(paths, { x: c * ts, y: r * ts, w: ts, h: ts }, layer.rotation, (p) => owner[p] === li);
+  });
+}
+
 /** Draws the patterned composition. Stroke width follows the source image's darkness. */
 export function renderComposition(target: HTMLCanvasElement, opts: RenderOptions) {
-  const { source: src, aspect, layout, library, tone, size = 1000, sourceView = false } = opts;
-  const w = Math.max(1, Math.round(size * Math.min(1, aspect)));
-  const h = Math.max(1, Math.round(w / aspect));
+  const { source: src, aspect, tone, size = 1000, sourceView = false } = opts;
+  const { w, h } = canvasSize(size, aspect);
   target.width = w;
   target.height = h;
   const ctx = target.getContext('2d')!;
@@ -117,92 +245,63 @@ export function renderComposition(target: HTMLCanvasElement, opts: RenderOptions
     ctx.globalAlpha = 1;
   }
 
-  const data = src.getContext('2d')!.getImageData(0, 0, src.width, src.height).data;
-  /** Canvas coordinate → source pixel index. */
-  const sourceIndex = (x: number, y: number) => {
-    const ix = Math.max(0, Math.min(src.width - 1, Math.floor((x / w) * src.width)));
-    const iy = Math.max(0, Math.min(src.height - 1, Math.floor((y / h) * src.height)));
-    return iy * src.width + ix;
-  };
-  const luminance = (p: number) => 0.2126 * data[p * 4] + 0.7152 * data[p * 4 + 1] + 0.0722 * data[p * 4 + 2];
-  const pathsFor = (presetId: string) => {
-    const preset = library.find((p) => p.id === presetId);
-    return preset ? preset.lines || builtin(preset.id, tone.spacing) : null;
-  };
-
   ctx.strokeStyle = '#171a15';
   ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  const segment = w / 180; // strokes are split into short segments so width can vary along a line
-
-  /** Draws one 100×100 tile of strokes into rect, keeping only segments where include(sourceIndex) holds. */
-  const drawTile = (paths: Point[][], rect: Rect, rotation: number, include?: (p: number) => boolean) => {
-    const angle = (rotation * Math.PI) / 180;
-    const cos = Math.cos(angle);
-    const sin = Math.sin(angle);
-    const toCanvas = (px: number, py: number): [number, number] => {
-      const tx = ((px - 50) / 100) * rect.w;
-      const ty = ((py - 50) / 100) * rect.h;
-      return [rect.x + rect.w / 2 + tx * cos - ty * sin, rect.y + rect.h / 2 + tx * sin + ty * cos];
-    };
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(rect.x, rect.y, rect.w, rect.h);
-    ctx.clip();
-    for (const line of paths) {
-      for (let j = 1; j < line.length; j++) {
-        const [fx, fy] = toCanvas(...line[j - 1]);
-        const [tx, ty] = toCanvas(...line[j]);
-        const n = Math.max(1, Math.ceil(Math.hypot(tx - fx, ty - fy) / segment));
-        for (let k = 0; k < n; k++) {
-          const ax = fx + ((tx - fx) * k) / n;
-          const ay = fy + ((ty - fy) * k) / n;
-          const bx = fx + ((tx - fx) * (k + 1)) / n;
-          const by = fy + ((ty - fy) * (k + 1)) / n;
-          const p = sourceIndex((ax + bx) / 2, (ay + by) / 2);
-          if (include && !include(p)) continue;
-          const light = luminance(p);
-          if (light > tone.threshold) continue;
-          ctx.lineWidth = ((tone.weight * w) / 1000) * (0.4 + Math.pow(1 - light / 255, tone.contrast) * 2.6);
-          ctx.beginPath();
-          ctx.moveTo(ax, ay);
-          ctx.lineTo(bx, by);
-          ctx.stroke();
-        }
-      }
-    }
-    ctx.restore();
-  };
-
-  if (layout.kind === 'grid') {
-    const { cols, rows } = layout.grid;
-    const cw = w / cols;
-    const ch = h / rows;
-    layout.cells.forEach((cell, index) => {
-      const paths = pathsFor(cell.preset);
-      if (!paths) return;
-      drawTile(paths, { x: (index % cols) * cw, y: Math.floor(index / cols) * ch, w: cw, h: ch }, cell.rotation);
-    });
-    return;
-  }
-
-  // layers: tile each layer's pattern over the canvas, masked to the pixels that layer owns
-  const { owner, layers, tiles } = layout;
-  if (owner.length !== src.width * src.height) return;
-  const ts = w / tiles;
-  const bounds = layerBounds(owner, src.width, src.height, layers.length);
-  layers.forEach((layer, li) => {
-    const paths = layer.preset ? pathsFor(layer.preset) : null;
-    const b = bounds[li];
-    if (!paths || !b) return;
-    // only visit tiles that overlap this layer's bounding box (source px → canvas px)
-    const c0 = Math.floor(((b[0] / src.width) * w) / ts);
-    const c1 = Math.floor((((b[2] + 1) / src.width) * w) / ts);
-    const r0 = Math.floor(((b[1] / src.height) * h) / ts);
-    const r1 = Math.floor((((b[3] + 1) / src.height) * h) / ts);
-    for (let r = r0; r <= r1; r++)
-      for (let c = c0; c <= c1; c++) drawTile(paths, { x: c * ts, y: r * ts, w: ts, h: ts }, layer.rotation, (p) => owner[p] === li);
+  traceComposition(w, h, opts, {
+    piece(ax, ay, bx, by, light) {
+      ctx.lineWidth = ((tone.weight * w) / 1000) * (0.4 + Math.pow(1 - light / 255, tone.contrast) * 2.6);
+      ctx.beginPath();
+      ctx.moveTo(ax, ay);
+      ctx.lineTo(bx, by);
+      ctx.stroke();
+    },
+    lift() {},
   });
+}
+
+/**
+ * The same composition as vector paths. Every stroke is 1 unit wide; units are px at `size`.
+ * Pieces along one straight segment are merged, so paths keep the original vertices.
+ */
+export function compositionToSVG(opts: RenderOptions): string {
+  const { w, h } = canvasSize(opts.size ?? 2048, opts.aspect);
+  const paths: number[][] = [];
+  let current: number[] | null = null;
+  let lastSegment = -1;
+  const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
+
+  traceComposition(w, h, opts, {
+    piece(ax, ay, bx, by, _light, segment) {
+      if (current && near(current[current.length - 2], ax) && near(current[current.length - 1], ay)) {
+        if (segment === lastSegment) {
+          current[current.length - 2] = bx; // same straight segment: extend instead of adding a vertex
+          current[current.length - 1] = by;
+        } else current.push(bx, by);
+      } else {
+        current = [ax, ay, bx, by];
+        paths.push(current);
+      }
+      lastSegment = segment;
+    },
+    lift() {
+      current = null;
+      lastSegment = -1;
+    },
+  });
+
+  const f = (n: number) => String(Math.round(n * 100) / 100);
+  const d = paths.map((p) => {
+    let s = `M${f(p[0])} ${f(p[1])}`;
+    for (let i = 2; i < p.length; i += 2) s += `L${f(p[i])} ${f(p[i + 1])}`;
+    return s;
+  });
+  return [
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">`,
+    `<g fill="none" stroke="#000" stroke-width="1" stroke-linecap="round" stroke-linejoin="round">`,
+    ...d.map((x) => `<path d="${x}"/>`),
+    `</g>`,
+    `</svg>`,
+  ].join('\n');
 }
 
 /** [minX, minY, maxX, maxY] in source pixels for each layer index, or null when empty. */

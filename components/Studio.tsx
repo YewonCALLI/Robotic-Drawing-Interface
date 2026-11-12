@@ -1,7 +1,7 @@
 'use client';
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { builtin, presets as defaults, type Lines, type Preset } from '@/lib/patterns';
-import { createSourceCanvas, defaultCells, DEFAULT_TONE, renderComposition, type Cell, type GridSize, type Layout, type ToneSettings } from '@/lib/composition';
+import { compositionToSVG, createSourceCanvas, defaultCells, DEFAULT_TONE, renderComposition, type Cell, type GridSize, type Layout, type ToneSettings } from '@/lib/composition';
 import { download, downloadJSON, loadImage, parseProject, readFileAsDataURL, type Mode, type ParsedProject, type ProjectFile } from '@/lib/project';
 import { BACKGROUND_ID, buildOwnerMap, createBackground, createLayer, drawOverlay, packMask, paintStroke, type Layer } from '@/lib/layers';
 import { usePresetLibrary } from '@/hooks/usePresetLibrary';
@@ -10,7 +10,7 @@ import { useSegmenter } from '@/hooks/useSegmenter';
 import { Header } from './Header';
 import { PatternLibrary } from './PatternLibrary';
 import { CompositionCanvas } from './CompositionCanvas';
-import { ControlPanel } from './ControlPanel';
+import { ControlPanel, type ExportFormat } from './ControlPanel';
 import { LayerPanel, type LayerTool } from './LayerPanel';
 import { PythonStudio } from './PythonStudio';
 
@@ -33,6 +33,7 @@ export function Studio() {
   const [showGrid, setShowGrid] = useState(true);
   const [sourceView, setSourceView] = useState(false);
   const [exportSize, setExportSize] = useState(2048);
+  const [exportFormat, setExportFormat] = useState<ExportFormat>('png');
 
   // layers
   const [layers, setLayers] = useState<Layer[]>(() => [createBackground()]);
@@ -290,7 +291,16 @@ export function Studio() {
     }
   }
 
-  function exportPNG() {
+  function exportImage() {
+    if (!source) return;
+    if (exportFormat === 'svg') {
+      // vector paths, uniform 1-unit strokes (source opacity and stroke weight don't apply)
+      const svg = compositionToSVG({ source, aspect, layout, library, tone, size: exportSize });
+      const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+      download(url, `pattern-room-${exportSize}.svg`);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      return;
+    }
     const cv = document.createElement('canvas');
     render(cv, exportSize, true);
     download(cv.toDataURL('image/png'), `pattern-room-${exportSize}.png`);
@@ -352,7 +362,7 @@ export function Studio() {
 
   return (
     <main className="app">
-      <Header onOpenStudio={() => setEditorOpen(true)} onOpenProject={() => projectInput.current?.click()} onSaveProject={saveProject} onExport={exportPNG} />
+      <Header onOpenStudio={() => setEditorOpen(true)} onOpenProject={() => projectInput.current?.click()} onSaveProject={saveProject} onExport={exportImage} />
 
       <div className="studio">
         <PatternLibrary
@@ -426,6 +436,8 @@ export function Studio() {
           onRotate={rotateSelection}
           exportSize={exportSize}
           onExportSizeChange={setExportSize}
+          exportFormat={exportFormat}
+          onExportFormatChange={setExportFormat}
         />
       </div>
 

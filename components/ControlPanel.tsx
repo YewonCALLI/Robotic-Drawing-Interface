@@ -14,6 +14,8 @@ const SLIDERS: { key: keyof ToneSettings; label: string; min: number; max: numbe
   { key: 'imageOpacity', label: 'Source', min: 0, max: 100, step: 1, suffix: '%' },
 ];
 
+export type ExportFormat = 'png' | 'svg';
+
 export const EXPORT_SIZES = [
   { value: 1024, label: '1024 px' },
   { value: 2048, label: '2048 px' },
@@ -40,10 +42,12 @@ type Props = {
   onRotate: () => void;
   exportSize: number;
   onExportSizeChange: (size: number) => void;
+  exportFormat: ExportFormat;
+  onExportFormatChange: (f: ExportFormat) => void;
 };
 
 export function ControlPanel(props: Props) {
-  const { mode, onModeChange, layerSection, targetLabel, canApply, onClearPattern, grid, onGridChange, onSelectAll, chosen, onApply, onEditSource, tone, onToneChange, onRotate, exportSize, onExportSizeChange } = props;
+  const { mode, onModeChange, layerSection, targetLabel, canApply, onClearPattern, grid, onGridChange, onSelectAll, chosen, onApply, onEditSource, tone, onToneChange, onRotate, exportSize, onExportSizeChange, exportFormat, onExportFormatChange } = props;
 
   return (
     <aside className="col col-right">
@@ -139,6 +143,14 @@ export function ControlPanel(props: Props) {
 
       <div className="section-head">
         <h2>Export</h2>
+      </div>
+      <div className="btn-row">
+        <button className={exportFormat === 'png' ? 'fill' : ''} onClick={() => onExportFormatChange('png')}>
+          PNG
+        </button>
+        <button className={exportFormat === 'svg' ? 'fill' : ''} onClick={() => onExportFormatChange('svg')}>
+          SVG
+        </button>
       </div>
       <div className="section-body">
         <label className="slider-row">

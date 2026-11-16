@@ -1,13 +1,18 @@
 import type { NextConfig } from 'next';
+import { PHASE_DEVELOPMENT_SERVER } from 'next/constants';
 
-const config: NextConfig = {
-  output: 'export',
-  images: { unoptimized: true },
-  webpack: (cfg) => {
-    // transformers.js ships Node-only optional deps; the browser build doesn't need them.
-    cfg.resolve.alias = { ...cfg.resolve.alias, sharp$: false, 'onnxruntime-node$': false };
-    return cfg;
-  },
-};
+/** In `npm run dev`, forward /api calls to a locally running bridge.py. */
+const BRIDGE = process.env.BRIDGE_URL ?? 'http://127.0.0.1:8765';
 
-export default config;
+export default function config(phase: string): NextConfig {
+  if (phase === PHASE_DEVELOPMENT_SERVER) {
+    return {
+      async rewrites() {
+        return [{ source: '/api/:path*', destination: `${BRIDGE}/api/:path*` }];
+      },
+    };
+  }
+  // `npm run build` writes a static site to out/, which bridge.py serves.
+  // Pin the root so stray lockfiles in parent folders aren't mistaken for the workspace.
+  return { output: 'export', images: { unoptimized: true }, outputFileTracingRoot: process.cwd() };
+}

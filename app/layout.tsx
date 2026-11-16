@@ -1,10 +1,12 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'Pattern Room',
-  description: 'Make Python patterns, compose an image, and export for fabrication.',
+  title: 'Bottle Pattern Studio',
+  description: 'Draw a repeating tile in four pieces and send it to the bottle model in Rhino.',
 };
+
+export const viewport: Viewport = { width: 'device-width', initialScale: 1 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

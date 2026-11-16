@@ -4,10 +4,18 @@ node_modules/
 # Next.js build output
 .next/
 out/
+dist/
 *.tsbuildinfo
 next-env.d.ts
+
+# python
+__pycache__/
+*.pyc
 
 # misc
 .DS_Store
 *.log
 .env*.local
+
+# bridge.py saved pairing code (secret)
+.pairing-code

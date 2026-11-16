@@ -1,25 +1,25 @@
-import { ArrowDownToLine } from 'lucide-react';
+import { Button } from './Button';
 
 type Props = {
-  onOpenStudio: () => void;
-  onOpenProject: () => void;
-  onSaveProject: () => void;
-  onExport: () => void;
+  sending: boolean;
+  onApply: () => void;
+  onGuide: () => void;
+  // onExport: () => void;
+  // canExport: boolean;
 };
 
-export function Header({ onOpenStudio, onOpenProject, onSaveProject, onExport }: Props) {
+export function Header({ sending, onApply, onGuide }: Props) {
   return (
-    <header className="topbar">
-      <div className="topbar-group">
-        <button className="btn" onClick={onOpenStudio}>Python studio</button>
-      </div>
-      <div className="topbar-group">
-        <button className="btn hide-sm" onClick={onOpenProject}>Open</button>
-        <button className="btn" onClick={onSaveProject}>Save</button>
-        <button className="btn primary" onClick={onExport} aria-label="Export image">
-          <ArrowDownToLine size={14} />
-          <span className="hide-sm">Export image</span>
-        </button>
+    <header className="sticky top-0 z-10 flex h-11 items-center justify-between gap-2.5 border-b border-ink bg-white pr-2.5 pl-3">
+      <h1 className="m-0 font-en text-lg font-semibold studio:text-xl tracking-en whitespace-nowrap text-ink">ITAR 2026</h1>
+      <div className="flex items-center gap-1.5">
+        <Button onClick={onGuide}>Guide</Button>
+        {/* PNG export (disabled)
+        <Button onClick={onExport} disabled={!canExport}>Export PNG</Button>
+        */}
+        <Button filled onClick={onApply} disabled={sending}>
+          Apply to bottle
+        </Button>
       </div>
     </header>
   );

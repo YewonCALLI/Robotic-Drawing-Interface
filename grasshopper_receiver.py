@@ -34,7 +34,8 @@ import scriptcontext as sc
 from Grasshopper import DataTree
 from Grasshopper.Kernel.Data import GH_Path
 
-BAND_HEIGHT = 0.34
+BAND_HEIGHT = 0.34   # drawn patterns: band height as a share of the body height (180° wide)
+MAX_BAND = 0.6       # photo patterns may grow up to this share of the body height
 DEFAULT_PORT = 8765
 SERVER_KEY = "BottlePatternBridge.server"
 BAKE_PARENT = "Bottle Pattern"
@@ -132,7 +133,7 @@ def samples(stroke):
 class BottleMapper(object):
     """Projects normalized pattern points onto the bottle body, caching ray hits."""
 
-    def __init__(self, body, front_degrees, center, tolerance):
+    def __init__(self, body, front_degrees, center, tolerance, aspect=None):
         bounds = body.GetBoundingBox(True)
         if not bounds.IsValid or bounds.Max.Z - bounds.Min.Z <= tolerance:
             raise ValueError("Reference an upright bottle body Brep.")
@@ -140,15 +141,39 @@ class BottleMapper(object):
         self.reach = 2 * bounds.Min.DistanceTo(bounds.Max)
         self.axis = bounds.Center
         self.base, self.span = bounds.Min.Z, bounds.Max.Z - bounds.Min.Z
-        self.height = min(1 - BAND_HEIGHT / 2, max(BAND_HEIGHT / 2, center))
         self.cache = {}
         self.missed = 0
+        # Drawn patterns: the front 180 degrees x BAND_HEIGHT. Photo patterns (with `aspect`, width/height):
+        # the largest area with the photo's real proportions within 180 degrees x MAX_BAND.
+        self.sweep, self.band = 180.0, BAND_HEIGHT
+        if aspect:
+            radius = self.radius_at(min(1 - MAX_BAND / 2, max(MAX_BAND / 2, center)), bounds)
+            max_width, max_height = math.pi * radius, MAX_BAND * self.span
+            if max_width / max_height > aspect:
+                height = max_height
+                width = aspect * height
+            else:
+                width = max_width
+                height = width / aspect
+            self.sweep, self.band = math.degrees(width / radius), height / self.span
+        self.height = min(1 - self.band / 2, max(self.band / 2, center))
+
+    def radius_at(self, level, bounds):
+        """Distance from the axis to the surface at the front, at `level` (0-1) of the body height."""
+        z = self.base + self.span * level
+        start = rg.Point3d(self.axis.X, self.axis.Y, z)
+        azimuth = math.radians(self.front)
+        end = rg.Point3d(self.axis.X + self.reach * math.cos(azimuth), self.axis.Y + self.reach * math.sin(azimuth), z)
+        ok, _, hits = rg.Intersect.Intersection.CurveBrep(rg.LineCurve(start, end), self.body, self.tolerance)
+        if ok and hits and len(hits):
+            return max(start.DistanceTo(hit) for hit in hits)
+        return min(bounds.Max.X - bounds.Min.X, bounds.Max.Y - bounds.Min.Y) / 2
 
     def point(self, x, y):
         key = (round(x, 7), round(y, 7))
         if key not in self.cache:
-            azimuth = math.radians(self.front + (x - 0.5) * 180)
-            z = self.base + self.span * (self.height + (0.5 - y) * BAND_HEIGHT)
+            azimuth = math.radians(self.front + (x - 0.5) * self.sweep)
+            z = self.base + self.span * (self.height + (0.5 - y) * self.band)
             start = rg.Point3d(self.axis.X, self.axis.Y, z)
             end = rg.Point3d(self.axis.X + self.reach * math.cos(azimuth),
                              self.axis.Y + self.reach * math.sin(azimuth), z)
@@ -250,7 +275,9 @@ elif pattern is not None:
         print("Connect the bottle Brep to map the pattern.")
     else:
         mapper = BottleMapper(body, float(globals().get("front") or 0), pattern["center"],
-                              Rhino.RhinoDoc.ActiveDoc.ModelAbsoluteTolerance)
+                              Rhino.RhinoDoc.ActiveDoc.ModelAbsoluteTolerance, pattern.get("aspect"))
+        if pattern.get("aspect"):
+            print("Photo area: {:.0f} degrees wide x {:.0f}% of the body height".format(mapper.sweep, mapper.band * 100))
         branches = [(l["marker"], mapper.strokes(l["strokes"])) for l in layers]
         mapped = to_tree(branches)
         # Old single-list output, in the order the strokes were drawn per marker.

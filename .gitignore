@@ -5,6 +5,8 @@ node_modules/
 .next/
 out/
 dist/
+# copied from node_modules by scripts/copy-ort.mjs
+public/ort/
 *.tsbuildinfo
 next-env.d.ts
 

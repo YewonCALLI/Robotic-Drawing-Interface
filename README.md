@@ -1,74 +1,147 @@
 # Bottle Pattern Studio
 
-패드(또는 휴대폰)의 패턴 에디터에서 **Apply to bottle**을 누르면, Rhino 8 / Grasshopper가 그 패턴을 받아 평면과 실제 병의 앞면 180°에 바로 그려 줍니다. 서버는 Grasshopper 컴포넌트가 Rhino 안에서 직접 켜므로, Rhino 컴퓨터에서 터미널을 열 필요가 없습니다.
+Draw a repeating tile on a tablet or phone, press **Apply to bottle**, and Rhino 8 / Grasshopper maps it onto the front 180° of the bottle. Strokes are split by marker colour so the robot can draw one marker at a time. The server runs inside Rhino (started by the Grasshopper component), so the Rhino computer never needs a terminal.
 
-## 준비 (한 번)
+## What you need
 
-1. **에디터 묶음 만들기** (Node.js가 있는 아무 컴퓨터에서): `npm install` 후 `npm run package`. `dist/bottle-pattern-studio.zip`이 생깁니다. 안에는 빌드된 에디터(`out/`), `bridge.py`, `grasshopper_receiver.py`가 들어 있어 Rhino 컴퓨터에는 Node.js가 필요 없습니다.
-2. Rhino 컴퓨터에서 ZIP을 풀고, 병 모델의 Grasshopper 정의(.gh)를 **그 폴더 안에 저장**합니다. 다른 곳에 두려면 아래 `project` 입력에 폴더 경로를 넣습니다.
-3. 캔버스에 **Python 3 Script** 컴포넌트를 추가하고 `grasshopper_receiver.py` 내용을 붙여 넣습니다. 입력은 **Item access**로 설정합니다.
+- **Rhino 8** (the component is a Python 3 Script component).
+- The Grasshopper plugins used by the definition, such as **RC ABB**. Missing plugins show up as "missing components" when the .gh opens.
+- The Rhino model the definition references (the bottle and robot cell `.3dm`). Open it before the .gh.
+- The tablet and the Rhino computer on the **same network**. Some school or office Wi-Fi blocks device-to-device traffic; if the QR link won't open, use a phone hotspot or a separate router.
 
-| 입력 | 타입 힌트 | 연결 |
+## Quick start (Rhino computer)
+
+1. Unzip `bottle-pattern-studio.zip`. It contains the built editor (`out/`), `bridge.py`, `grasshopper_receiver.py` and the Grasshopper definition, so **no Node.js or install** is needed.
+2. In Rhino 8, open the `.3dm`, then open `ITAR_IRB120_marker_holder_v4.ghx.gh` from the unzipped folder. The component starts the server and `out` shows **Bridge running**.
+3. If your firewall asks whether Rhino may accept incoming connections, choose **Allow** (macOS) or allow on **private networks** (Windows).
+4. On the same computer, open **http://127.0.0.1:8765/** in a browser. The pairing code fills in automatically. Press **Tablet QR**.
+5. Scan the QR code with the tablet's camera. The editor opens with the code filled in, and the tablet remembers it.
+6. Draw, press **Apply to bottle**, and the pattern appears on the bottle in Rhino. No Fetch button needed.
+
+`127.0.0.1` means "this computer", so that address only works on the Rhino computer itself. Tablets use the address inside the QR code (`http://192.168.x.x:8765/`).
+
+## Drawing with markers
+
+1. In the editor, pick a marker colour above the tile and draw. You don't need all eight: only markers that have strokes are sent.
+2. In Grasshopper, choose a marker in the **Value List** connected to `marker`. `selected` then contains only that marker's strokes. Feed it to the robot path.
+3. When the robot finishes, swap the physical marker, choose the next one in the Value List and run again. The `markers` output lists the markers this pattern uses.
+4. Optionally press **bake** to save every marker into Rhino layers (`Bottle Pattern::Gold`, …). Pressing it again replaces those layers' contents with the current pattern.
+
+Value List contents (name = value):
+
+```
+White = 0
+Gold = 1
+Silver = 2
+Bronze = 3
+Red = 4
+Blue = 5
+Green = 6
+Black = 7
+```
+
+Tips:
+
+- Change the Value List only after a marker is finished; `selected` updates immediately.
+- A new pattern from a tablet recomputes the component. Don't send while the robot is drawing, or bake first.
+
+## Photo modes: ASCII and Glyph
+
+Switch the tabs at the top of the editor from **Draw** to **ASCII** or **Glyph**, then **Add photo** (on a tablet this can open the camera). The whole photo is used at its own proportions (nothing is cropped) and split into square cells; darker cells get denser characters.
+
+- On the bottle the pattern keeps the photo's real proportions: Grasshopper measures the bottle and uses the largest area that fits within the front 180° and 60% of the body height. Wide photos use the full 180°; tall photos get narrower but taller. `out` shows the area used.
+- **Columns** is the number of cells across; tall photos get more rows. Removed backgrounds always stay empty, even with **Invert**.
+
+- **ASCII · Outline** (default) traces the photo like a contour drawing:
+  1. The boundary between light and dark (mid-grey) is drawn as a line. **Brightness** moves where that boundary falls.
+  2. A `0` sits on the outline every 2 cells.
+  3. Away from the outline, digits are scattered by ordered dithering: `7` in dark areas, `1` in mid-tones, nothing in light areas. Darker areas get more digits, never a solid block.
+- **ASCII · Ramp** fills every cell with one of all 94 printable ASCII characters (letters, digits, symbols), drawn in the Hershey single-stroke font. Each cell gets the character whose ink is closest to its darkness.
+- **Glyph** uses square CJK-style characters (一 二 三 川 口 日 月 田 目 冊 囲 回) whose density grows with their number of strokes.
+- Every character is drawn with **single lines** (no filled shapes), so the robot can trace it with a pen.
+- The photo's tones are stretched automatically (auto levels), so even flat photos use the full range of characters.
+- **Columns** sets the grid size; **Contrast**, **Brightness**, **Detail** (edge sharpening, so features like eyes survive the coarse grid) and **Invert** shape the result. The bar under the preview shows the number of characters, strokes and points.
+- **Remove background** finds the subject and drops the background, so only the subject turns into characters. It runs a small model (U²-Net, 4.6 MB) in the browser: the first use takes a few seconds to load, nothing is uploaded, and it works without internet because the model and runtime are served by the Rhino computer. Photos with a transparent background (PNG) also stay empty where transparent.
+- The whole result is sent as one layer in the selected marker colour. More than 30,000 points can't be sent. Lower **Columns** if needed.
+- The photo is processed in the browser and never uploaded.
+- More columns means many more strokes for the robot to draw and more mapping work in Grasshopper. Start around 30–40 columns.
+
+The glyph shapes live in `lib/glyphs.ts`; each set is sorted by ink automatically, so you can add or redraw characters there.
+
+## Grasshopper component
+
+The definition in the ZIP already contains the component. To add it to another definition: place a **Python 3 Script** component, paste `grasshopper_receiver.py`, create the inputs and outputs below (inputs set to **Item access**), and save the .gh in the folder that contains `bridge.py` and `out/` (or set `project`).
+
+| Input | Type hint | Connect |
 |---|---|---|
-| `bottle` | Brep | 기존 `Bottle Lines`의 `surface`에 들어가는 `barefoot_body` Brep를 같은 자리에서 분기 |
-| `front` | float | 각도 슬라이더. 월드 +X를 앞면으로 쓰면 0°, +Y를 앞면으로 쓰면 90° |
-| `marker` | str | 로봇이 지금 그릴 마커. **Value List**(이름 White…Black, 값 0…7)를 연결 |
-| `bake` | bool | **Button**. 누르면 마커별 Rhino 레이어(`Bottle Pattern::Gold` 등)에 구움 |
-| `project` | str (선택) | `bridge.py`가 있는 폴더. 비우면 .gh 파일이 있는 폴더 |
-| `port` | int (선택) | 기본 8765 |
+| `bottle` | Brep | The **`bottle` output of `Bottle Lines`**, the same body the robot planes component uses |
+| `front` | float | Angle slider. 0° if the bottle's front faces world +X, 90° for +Y |
+| `marker` | str | **Value List** above: the marker the robot draws now. Empty = all markers |
+| `bake` | bool | **Button**: bake every marker into Rhino layers |
+| `project` | str (optional) | Folder with `bridge.py`; defaults to the .gh file's folder |
+| `port` | int (optional) | Defaults to 8765 |
 
-| 출력 | 의미 |
+| Output | Meaning |
 |---|---|
-| `out` | 서버 상태, 받은 버전, 사용한 마커, 표면에 닿지 않은 샘플 수 |
-| `flat` | 100×100 평면의 확인용 획. 마커별 가지 `{0}` White … `{7}` Black |
-| `mapped` | 병 바디에 매핑된 획. 가지 번호는 `flat`과 같음 |
-| `selected` | `marker`로 고른 마커의 `mapped` 획만. **로봇 경로에 연결하는 출력** |
-| `markers` | 이번 패턴이 쓰는 마커와 획 개수 |
-| `code` | 연결 코드 |
-| `editor` | 이 컴퓨터에서 열 에디터 주소 (`http://127.0.0.1:8765/`) |
-| `tablet` | 패드가 접속할 주소 |
+| `out` | Server status, pattern version, markers used, missed samples |
+| `selected` | Mapped strokes of the chosen `marker` only. **Connect this to the robot path** |
+| `markers` | Markers in this pattern and their stroke counts, e.g. `{3} Bronze · 26 strokes` |
+| `body` | The bottle Brep the pattern was mapped onto. Connect it to the robot planes component's `bottle` input so curves and planes use the same body (naming this output `bottle` also works) |
+| `mapped` | Mapped strokes of every marker as a tree: branch `{0}` White … `{7}` Black |
+| `combined` | Every marker's strokes in one list (the old `mapped` format). `selected` equals this when `marker` is empty |
+| `flat` | The pattern laid flat in a 100×100 square near the origin, one branch per marker. For checking only; **never connect it to the robot** |
+| `code` | Pairing code |
+| `editor` | Editor address on this computer (`http://127.0.0.1:8765/`) |
+| `tablet` | Address tablets use |
 
-마커 번호: 0 White · 1 Gold · 2 Silver · 3 Bronze · 4 Red · 5 Blue · 6 Green · 7 Black. 순서를 바꾸려면 `lib/pattern.ts`와 `bridge.py`의 `MARKERS`, `grasshopper_receiver.py`의 `MARKER_COLORS`를 함께 바꿉니다.
+You can delete unused outputs (`flat`, `mapped`, `combined`, `code`, `editor`, `tablet`) and the old `refresh` input; the script ignores them.
 
-처음 실행할 때 macOS가 Rhino의 들어오는 연결을 허용할지 물으면 **허용**합니다. 그래야 패드가 접속할 수 있습니다.
+Marker numbers: 0 White · 1 Gold · 2 Silver · 3 Bronze · 4 Red · 5 Blue · 6 Green · 7 Black. To change the list, update `MARKERS` in both `lib/pattern.ts` and `bridge.py`, and `MARKER_COLORS` in `grasshopper_receiver.py`.
 
-## 쓰는 방법
+## Good to know
 
-1. Rhino에서 .gh 정의를 엽니다. 컴포넌트가 서버를 켜고 `out`에 "Bridge running"이 표시됩니다.
-2. 같은 컴퓨터의 브라우저에서 `editor` 주소(`http://127.0.0.1:8765/`)를 엽니다. 연결 코드가 자동으로 채워지고, **Tablet QR**을 누르면 패드용 QR이 나옵니다.
-3. 같은 신뢰할 수 있는 네트워크의 패드 카메라로 QR을 찍습니다. 코드가 채워진 에디터가 열리고, 패드는 코드를 기억합니다.
-4. 패드에서 그리고 **Apply to bottle**을 누르면 컴포넌트가 자동으로 다시 계산되어 병에 패턴이 나타납니다. 버튼을 누를 필요가 없습니다.
-5. 에디터에서 타일 위의 색 동그라미로 마커를 고르고 그립니다. 8개를 다 쓸 필요는 없고, 획이 있는 마커만 전송됩니다.
-6. **마커별로 로봇 그리기**: `marker` Value List에서 첫 마커(예: Gold)를 고르면 `selected`에 그 마커의 획만 나옵니다. 로봇이 다 그리면 실제 마커를 바꾸고 Value List를 다음 마커로 바꿔 다시 실행합니다. `markers` 출력에 이번 패턴이 쓰는 마커 목록이 나옵니다.
-7. 필요하면 `bake`를 눌러 마커별 Rhino 레이어로 구워 둡니다. 다시 누르면 그 레이어의 내용을 새 패턴으로 바꿉니다.
+- The pairing code is saved in `.pairing-code` (not in git or the ZIP), so it stays the same across Rhino restarts. Delete the file and restart Rhino for a new code.
+- The code and the QR are only shown on the Rhino computer itself (127.0.0.1).
+- The server stops when Rhino quits and keeps only the latest pattern in memory.
+- After editing `bridge.py` or the component code, **restart Rhino** so the new code loads. An error like `Invalid pattern (Unsupported pattern schema)` means the running bridge is older than the editor.
+- If the network changes (e.g. a different Wi-Fi), the Rhino computer's IP changes: recompute (F5) or restart Rhino and show the Tablet QR again.
+- A deployed copy of the editor (e.g. on Vercel) can't send patterns. The editor must be opened from the Rhino computer's address.
 
-- 연결 코드는 `.pairing-code` 파일(git 제외)에 저장되어 Rhino를 다시 켜도 같습니다. 바꾸려면 이 파일을 지우고 Rhino를 다시 켭니다.
-- 코드와 QR은 Rhino 컴퓨터 자신(127.0.0.1)에서만 보입니다.
-- 서버는 Rhino를 끄면 같이 꺼지고, 최신 패턴 한 개를 메모리에 보관합니다.
-- 학교 Wi-Fi에서 기기 간 연결이 막혀 있다면, 먼저 Rhino 컴퓨터 자체의 브라우저에서 테스트합니다.
-- `bridge.py`나 `grasshopper_receiver.py`를 고친 뒤에는 Rhino를 다시 켜야 새 코드가 적용됩니다.
+### Testing without Rhino
 
-### Rhino 없이 테스트
+`python3 bridge.py --bind 0.0.0.0` runs the server on its own (`--new-code` replaces the code, `--host 192.168.x.x` sets the tablet IP). Don't run it while Rhino's component uses the same port.
 
-`python3 bridge.py --bind 0.0.0.0`로 서버만 따로 켤 수도 있습니다(`--new-code`로 코드 교체, `--host 192.168.x.x`로 패드용 IP 지정). 이때 Rhino 컴포넌트와 같은 포트를 쓰면 충돌하니 둘 중 하나만 켭니다.
+## Mapping
 
-## 매핑과 범위
+For drawn patterns, the horizontal axis maps to ±90° around the bottle's front and the band covers 34% of the body's height, centred at 44% (`CENTER` in `lib/pattern.ts`). Photo patterns send their aspect ratio; the band is then sized from the bottle's radius at the front so the photo keeps its proportions, within 180° and 60% of the body height (`MAX_BAND` in `grasshopper_receiver.py`). The tile repeats 3 times across and 2 times down (`COLUMNS`, `ROWS`). The body stands along world Z, and the axis passes through the centre of its XY bounding box. Each 2D sample casts a radial ray from the axis and takes the outermost hit on the Brep, so strokes sit on the outer surface.
 
-가로 좌표를 앞면을 중심으로 ±90°에 대응시킵니다. 세로 좌표는 병 바디 높이의 34%를 차지하며, 그 영역의 중심은 바디 높이의 44% 위치로 고정되어 있습니다(`lib/pattern.ts`의 `CENTER`). 패턴은 가로 3회, 세로 2회 반복해 보냅니다(`COLUMNS`, `ROWS`). 바디는 월드 Z 방향으로 서 있고, XY 바운딩박스 중심을 통과하는 수직축을 기준으로 사용합니다. 각 2D 샘플에서 실제 Brep와 방사 방향 선의 교점을 구합니다. 병 바디를 중심축 주위로 보고 각 높이와 방향에서 바깥 표면 교점을 택하는 방식입니다.
+## Developing the editor
 
-이 컴포넌트는 기존 Bottle Lines와 병렬로 연결하는 미리보기용입니다. 기존 Move / RAPID 입력에는 연결하지 않습니다. 웹/API는 로컬에서 검사했으며, Rhino 안에서 서버를 켜고 자동으로 다시 계산하는 부분과 실제 병 매핑은 Rhino 8에서 확인해야 합니다.
+Next.js 15 (App Router), React 19, TypeScript and Tailwind CSS 4. The project uses **npm**.
 
-## 에디터 개발
+```sh
+npm install        # once
+npm run dev        # editor at http://127.0.0.1:3000/ (run `python3 bridge.py` alongside to test sending)
+npm run build      # static site in out/, served by bridge.py
+npm run package    # build + dist/bottle-pattern-studio.zip for the Rhino computer
+```
 
-Next.js 15 App Router + React 19 + TypeScript + Tailwind CSS 4. `npm run build`는 정적 사이트(`out/`)를 만들고 `bridge.py`가 이를 서빙합니다.
+The dev server forwards `/api/*` to the bridge at `http://127.0.0.1:8765` (override with `BRIDGE_URL`) and only listens on this computer. To test with a tablet, build and use the bridge address. Run `npm run package` again after changing the editor or the .gh, then send the new ZIP.
 
-개발 중에는 터미널 두 개에서 `python3 bridge.py`와 `npm run dev`를 함께 실행하고 `http://127.0.0.1:3000/`을 엽니다. 개발 서버는 `/api/*` 요청을 `http://127.0.0.1:8765`의 브리지로 넘깁니다(`BRIDGE_URL`로 변경 가능). 개발 서버는 이 컴퓨터에서만 열리므로, 패드로 테스트할 때는 빌드한 뒤 브리지 주소를 씁니다.
-
-- `app/globals.css`: 디자인 토큰(색, 글꼴, 브레이크포인트)
-- `components/Studio.tsx`: 상태와 동작, 화면 구성
-- `components/DrawCanvas.tsx`, `RepeatPreview.tsx`: 그리기 캔버스와 반복 미리보기
-- `components/Header.tsx`, `Button.tsx`, `SectionHead.tsx`: UI
-- `components/Tutorial.tsx`: 첫 방문 튜토리얼(Guide 버튼으로 다시 열기, 본 기록은 브라우저 localStorage `itar2026.tutorialSeen`)
-- `hooks/useCanvas.ts`: 고해상도 캔버스 크기 추적
-- `lib/pattern.ts`: 타일 반복, 이음새 단계, Rhino 전송용 좌표 변환, 고정값(`COLUMNS`, `ROWS`, `CENTER`)
+- `app/globals.css`: design tokens (colour, type, text sizes, breakpoints)
+- `components/Studio.tsx`: app state, actions and layout
+- `components/DrawCanvas.tsx`, `RepeatPreview.tsx`: drawing canvas and repeat preview
+- `components/MarkerPicker.tsx`: marker colours and per-marker clearing
+- `components/ModeTabs.tsx`, `PhotoControls.tsx`, `PhotoCanvas.tsx`, `hooks/usePhoto.ts`: photo modes (tabs, photo settings, preview)
+- `lib/glyphs.ts`, `lib/photo.ts`: single-line ASCII and glyph sets; photo-to-grid conversion
+- `lib/outline.ts`: ASCII Outline style (marching-squares outline, 0 / 1 / 7 placement)
+- `lib/background.ts`, `public/models/`: background removal (U²-Net u2netp, Apache-2.0, on onnxruntime-web). `scripts/copy-ort.mjs` copies the WebAssembly runtime into `public/ort/` before `dev` and `build`
+- `lib/hershey.ts`: Hershey Sans 1-stroke glyphs for printable ASCII (generated from the MIT-licensed `hersheytext` package; the Hershey fonts are public domain)
+- `components/Tutorial.tsx`: first-visit tutorial (reopen with **Guide**; seen state in localStorage `itar2026.tutorialSeen`)
+- `components/PairingDialog.tsx`, `hooks/usePairing.ts`: pairing code auto-fill and the tablet QR
+- `components/Header.tsx`, `Button.tsx`, `SectionHead.tsx`, `Modal.tsx`: UI
+- `hooks/useCanvas.ts`: HiDPI canvas sizing
+- `lib/pattern.ts`: markers, tile repeats, seam steps, conversion to the Rhino payload, fixed values (`COLUMNS`, `ROWS`, `CENTER`)
+- `bridge.py`: server for the editor and the latest pattern; runs inside Rhino or standalone
+- `grasshopper_receiver.py`: Grasshopper component code
 - `public/fonts/`: Pretendard, af Another Sans

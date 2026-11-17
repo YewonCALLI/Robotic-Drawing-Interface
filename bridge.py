@@ -25,6 +25,9 @@ LOCAL_HOSTS = {"127.0.0.1", "localhost", "[::1]"}
 mimetypes.add_type("font/woff2", ".woff2")
 mimetypes.add_type("text/javascript", ".js")
 mimetypes.add_type("text/css", ".css")
+mimetypes.add_type("text/javascript", ".mjs")
+mimetypes.add_type("application/wasm", ".wasm")
+mimetypes.add_type("application/octet-stream", ".onnx")
 MAX_BYTES = 2_000_000
 MAX_POINTS = 30_000
 WRITE_KEY = ""
@@ -88,7 +91,10 @@ def valid_strokes(strokes, budget):
 
 
 def validate(data):
-    """Accept schema 2 (one layer per marker) or schema 1 (a single black layer)."""
+    """Accept schema 2 (one layer per marker) or schema 1 (a single black layer).
+
+    Optional `aspect` (width/height): photo patterns keep these proportions on the bottle.
+    """
     if not isinstance(data, dict) or data.get("schema") not in (1, 2):
         raise ValueError("Unsupported pattern schema")
     center = data.get("center")
@@ -106,7 +112,13 @@ def validate(data):
         budget -= valid_strokes(layer.get("strokes"), budget)
         layers.append({"marker": marker, "name": MARKERS[marker], "strokes": layer["strokes"]})
     layers.sort(key=lambda layer: layer["marker"])
-    return {"schema": 2, "center": center, "layers": layers}
+    pattern = {"schema": 2, "center": center, "layers": layers}
+    aspect = data.get("aspect")
+    if aspect is not None:
+        if type(aspect) not in (int, float) or not math.isfinite(aspect) or not 0.05 <= aspect <= 20:
+            raise ValueError("Invalid aspect")
+        pattern["aspect"] = aspect
+    return pattern
 
 
 def static_file(path):

@@ -33,6 +33,10 @@ const PAGES: { title: string; body: string; figure?: Arrangement }[] = [
     figure: 'swapY',
   },
   {
+    title: 'Or start from a photo',
+    body: 'Switch to ASCII or Glyph at the top and add a photo. Darker parts become denser characters, each drawn as single lines the robot can follow. Adjust Columns, Contrast and Brightness until it reads well.',
+  },
+  {
     title: 'Send to the bottle',
     body: 'Scan the QR code on the studio computer (or type its pairing code), then press Apply to bottle. It appears on the bottle in Rhino a moment later.',
   },

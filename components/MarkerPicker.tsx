@@ -3,14 +3,15 @@ import { Button } from './Button';
 
 type Props = {
   active: number;
-  /** Stroke count per marker index. */
-  counts: number[];
+  /** Stroke count per marker index (draw mode). */
+  counts?: number[];
   onPick: (marker: number) => void;
-  onClearMarker: () => void;
+  /** Draw mode only; without it the picker just chooses a colour. */
+  onClearMarker?: () => void;
 };
 
 /** Row of the studio's markers. Each marker is a layer; only markers with strokes are sent. */
-export function MarkerPicker({ active, counts, onPick, onClearMarker }: Props) {
+export function MarkerPicker({ active, counts = [], onPick, onClearMarker }: Props) {
   const current = MARKERS[active];
   const used = counts.filter(Boolean).length;
   return (
@@ -40,10 +41,14 @@ export function MarkerPicker({ active, counts, onPick, onClearMarker }: Props) {
           <span className="text-ink">{current.name}</span>
           {used > 0 && <> · {used} marker{used > 1 ? 's' : ''} in use</>}
         </span>
-        <Button onClick={onClearMarker} disabled={!counts[active]} aria-label={`Clear ${current.name}`} title={`Clear ${current.name}`}>
-          <span className="studio:hidden">Clear</span>
-          <span className="hidden studio:inline">Clear {current.name}</span>
-        </Button>
+        {onClearMarker ? (
+          <Button onClick={onClearMarker} disabled={!counts[active]} aria-label={`Clear ${current.name}`} title={`Clear ${current.name}`}>
+            <span className="studio:hidden">Clear</span>
+            <span className="hidden studio:inline">Clear {current.name}</span>
+          </Button>
+        ) : (
+          <span className="text-note whitespace-nowrap text-ink studio:hidden">{current.name}</span>
+        )}
       </div>
     </div>
   );

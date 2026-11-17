@@ -3,7 +3,7 @@ import { useRef } from 'react';
 import type { Photo } from '@/hooks/usePhoto';
 import { rowsFor } from '@/lib/photo';
 import { Button } from './Button';
-import type { Mode } from './ModeTabs';
+import type { PhotoMode } from '@/lib/glyphs';
 
 function Slider({ label, value, min, max, step, format, onChange }: {
   label: string; value: number; min: number; max: number; step: number;
@@ -19,7 +19,7 @@ function Slider({ label, value, min, max, step, format, onChange }: {
 }
 
 /** Photo picker and conversion settings for the ASCII / Glyph modes. */
-export function PhotoControls({ photo, mode }: { photo: Photo; mode: Mode }) {
+export function PhotoControls({ photo, mode }: { photo: Photo; mode: PhotoMode }) {
   const input = useRef<HTMLInputElement>(null);
   const { settings, update } = photo;
   return (

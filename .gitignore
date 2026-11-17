@@ -1,5 +1,9 @@
 # dependencies
 node_modules/
+# package-lock.json is the one lockfile; yarn makes its own locally
+yarn.lock
+.yarn/
+.pnp.*
 
 # Next.js build output
 .next/

@@ -1,41 +1,40 @@
 'use client';
-import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
-import { CENTER, DEFAULT_MARKER, finalLayers, MARKERS, sampleFlower, STEPS, type Point, type Step, type Stroke } from '@/lib/pattern';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { CENTER, DEFAULT_MARKER, MARKERS } from '@/lib/pattern';
 import { Button } from './Button';
-import { DrawCanvas } from './DrawCanvas';
 import { Header } from './Header';
-import { MarkerPicker } from './MarkerPicker';
-import { ModeTabs, type Mode } from './ModeTabs';
-import { PhotoCanvas } from './PhotoCanvas';
-import { PhotoControls } from './PhotoControls';
-import { usePhoto } from '@/hooks/usePhoto';
-import { MAX_POINTS } from '@/lib/photo';
-import { RepeatPreview } from './RepeatPreview';
+import { ModeBoundary } from './ModeBoundary';
+import { ModeSidebar } from './ModeSidebar';
+import { MODES, TABS } from './modes';
 import { usePairing } from '@/hooks/usePairing';
 import { PairingDialog } from './PairingDialog';
 import { SectionHead } from './SectionHead';
 import { Tutorial } from './Tutorial';
 
 const TUTORIAL_SEEN = 'itar2026.tutorialSeen';
+/** Same as the `wide` variant in globals.css: the patterns bar fits beside the stage. */
+const WIDE = '(min-width: 860px), (orientation: landscape) and (min-width: 560px)';
 
 type Status = { text: string; alert?: boolean };
 
 export function Studio() {
-  // Strokes change on every pointer move, so they live in refs; `redraw` re-renders the canvases.
-  const strokes = useRef<Stroke[]>([]);
-  const history = useRef<Stroke[][]>([]);
-  const [, redraw] = useReducer((v: number) => v + 1, 0);
-
-  const [step, setStep] = useState<Step>(0);
   const [marker, setMarker] = useState(DEFAULT_MARKER);
-  const [mode, setMode] = useState<Mode>('draw');
-  const photo = usePhoto(mode === 'ascii' ? 'ascii' : 'glyph', marker, mode !== 'draw');
+  const [mode, setMode] = useState(TABS[0].id);
   const pairing = usePairing();
   const [qrOpen, setQrOpen] = useState(false);
   const closeQr = useCallback(() => setQrOpen(false), []);
   const [status, setStatus] = useState<Status>({ text: '' });
   const [sending, setSending] = useState(false);
   const pairInput = useRef<HTMLInputElement>(null);
+
+  // The patterns bar starts open where it fits beside the stage, closed where it would cover it.
+  const [navOpen, setNavOpen] = useState(false);
+  useEffect(() => setNavOpen(window.matchMedia(WIDE).matches), []);
+  function pick(next: string) {
+    setMode(next);
+    say('');
+    if (!window.matchMedia(WIDE).matches) setNavOpen(false);
+  }
 
   // Show the tutorial on the first visit. Storage can be blocked (private mode), so fail open.
   const [tutorialOpen, setTutorialOpen] = useState(false);
@@ -54,58 +53,11 @@ export function Studio() {
   }, []);
 
   const say = (text: string, alert = false) => setStatus({ text, alert });
-  const save = () => history.current.push(strokes.current.slice());
-
-  function startStroke(point: Point) {
-    save();
-    strokes.current.push({ marker, points: [point] });
-    say('');
-    redraw();
-  }
-
-  function extendStroke(points: Point[]) {
-    strokes.current.at(-1)?.points.push(...points);
-    redraw();
-  }
-
-  function chooseStep(next: Step) {
-    setStep(next);
-    say('');
-  }
-
-  function undo() {
-    const previous = history.current.pop();
-    if (previous) strokes.current = previous;
-    say('');
-    redraw();
-  }
-
-  function clear() {
-    save();
-    strokes.current = [];
-    say('Tile cleared. Use Undo to bring it back.');
-    redraw();
-  }
-
-  function clearMarker() {
-    save();
-    strokes.current = strokes.current.filter((s) => s.marker !== marker);
-    say(`${MARKERS[marker].name} cleared. Use Undo to bring it back.`);
-    redraw();
-  }
-
-  function addSample() {
-    save();
-    strokes.current = [...strokes.current, ...sampleFlower(marker)];
-    say('Added a flower. Swap the pieces and draw between the flowers.');
-    redraw();
-  }
-
-  /* PNG export (disabled) — see exportPNG in lib/pattern.ts
-  function exportImage() {
-    exportPNG(strokes.current, step, (message) => say(message));
-  }
-  */
+  // Every mode's hook runs on every render (MODES never changes, so the hook order is stable);
+  // inactive modes keep their state so switching tabs loses nothing.
+  const views = MODES.map((m) => m.use({ active: m.tabs.some((t) => t.id === mode) ? mode : null, marker, setMarker, say }));
+  const view = views[MODES.findIndex((m) => m.tabs.some((t) => t.id === mode))];
+  const label = TABS.find((t) => t.id === mode)?.label ?? '';
 
   async function apply() {
     if (sending) return;
@@ -115,27 +67,12 @@ export function Studio() {
       pairInput.current?.focus();
       return;
     }
-    let layers;
-    let aspect: number | undefined; // photo modes: keep the photo's proportions on the bottle
-    if (mode === 'draw') {
-      layers = finalLayers(strokes.current, step);
-      if (!layers.length) {
-        say('Draw something first.', true);
-        return;
-      }
-    } else {
-      const result = photo.result;
-      if (!result?.layer) {
-        say(photo.image ? 'The photo turned out blank. Raise the contrast or try Invert.' : 'Add a photo first.', true);
-        return;
-      }
-      if (result.points > MAX_POINTS) {
-        say(`Too detailed to send (${result.points.toLocaleString()} points, max ${MAX_POINTS.toLocaleString()}). Use fewer columns.`, true);
-        return;
-      }
-      layers = [result.layer];
-      aspect = photo.aspect;
+    const payload = view.payload();
+    if (typeof payload === 'string') {
+      say(payload, true);
+      return;
     }
+    const { layers, aspect } = payload;
     setSending(true);
     say('Sending pattern…');
     try {
@@ -155,123 +92,40 @@ export function Studio() {
     }
   }
 
-  const hasStrokes = strokes.current.length > 0;
-  const counts = MARKERS.map((_, i) => strokes.current.filter((s) => s.marker === i).length);
-
   return (
     // The whole app is locked to the screen height on every device; only the drawing stage flexes.
     <div className="grid h-dvh grid-rows-[44px_minmax(0,1fr)] overflow-hidden">
-      <Header sending={sending} onApply={apply} onGuide={() => setTutorialOpen(true)} />
+      <Header
+        sending={sending}
+        onApply={apply}
+        onGuide={() => setTutorialOpen(true)}
+        current={label}
+        navOpen={navOpen}
+        onToggleNav={() => setNavOpen((o) => !o)}
+      />
       <Tutorial open={tutorialOpen} onClose={closeTutorial} />
       <PairingDialog open={qrOpen} onClose={closeQr} code={pairing.code} tabletUrl={pairing.tabletUrl} />
 
-      <div className="flex min-h-0 flex-col wide:grid wide:grid-cols-[minmax(0,1fr)_min(320px,38vw)]">
+      <div className="relative flex min-h-0">
+        {navOpen && (
+          <>
+            {/* narrow screens: the bar slides over the stage; tap outside to close */}
+            <div aria-hidden className="absolute inset-0 z-10 bg-ink/20 wide:hidden" onClick={() => setNavOpen(false)} />
+            <div className="absolute inset-y-0 left-0 z-20 border-r border-ink shadow-lg wide:static wide:shadow-none">
+              <ModeSidebar mode={mode} onPick={pick} />
+            </div>
+          </>
+        )}
+
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col wide:grid wide:grid-cols-[minmax(0,1fr)_min(320px,38vw)]">
         <section aria-label="Pattern" className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-          <ModeTabs mode={mode} onChange={(next) => { setMode(next); say(''); }} />
-
-          {mode === 'draw' ? (
-            <>
-              <div className="flex min-h-11 shrink-0 flex-wrap items-center justify-between gap-1.5 border-b border-rule-soft px-2.5 py-2">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {STEPS.map((s) => (
-                    <Button
-                      key={s.step}
-                      filled={step === s.step}
-                      aria-pressed={step === s.step}
-                      aria-label={s.label}
-                      onClick={() => chooseStep(s.step)}
-                    >
-                      <span className="studio:hidden">{s.short}</span>
-                      <span className="hidden studio:inline">{s.label}</span>
-                    </Button>
-                  ))}
-                </div>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <Button onClick={undo} disabled={!history.current.length}>Undo</Button>
-                  <Button onClick={addSample}>Add example</Button>
-                  <Button onClick={clear} disabled={!hasStrokes}>Clear all</Button>
-                </div>
-              </div>
-
-              <MarkerPicker active={marker} counts={counts} onPick={setMarker} onClearMarker={clearMarker} />
-
-              <div className="stage flex min-h-0 flex-1 items-center justify-center p-3 studio:p-8">
-                <div className="aspect-square w-[min(100cqw,100cqh)] bg-white outline outline-ink">
-                  <DrawCanvas strokes={strokes.current} step={step} onStrokeStart={startStroke} onStrokeMove={extendStroke} />
-                </div>
-              </div>
-
-              <p className="m-0 min-h-[29px] shrink-0 border-t border-rule-soft px-3 py-1.5 text-note text-sub">
-                {STEPS[step].instruction}
-              </p>
-            </>
-          ) : (
-            <>
-              <PhotoControls photo={photo} mode={mode} />
-              <MarkerPicker active={marker} onPick={setMarker} />
-
-              <div className="stage flex min-h-0 flex-1 items-center justify-center p-3 studio:p-8">
-                <div
-                  className="bg-white outline outline-ink"
-                  style={{ aspectRatio: photo.aspect, width: `min(100cqw, calc(100cqh * ${photo.aspect}))` }}
-                >
-                  {photo.result ? (
-                    <PhotoCanvas layer={photo.result.layer} cols={photo.settings.columns} />
-                  ) : photo.removing ? (
-                    <div className="flex size-full flex-col items-center justify-center gap-1 p-4 text-center">
-                      <p className="m-0 text-ui text-ink">Removing background…</p>
-                      <p className="m-0 text-note text-sub">The first time takes a few seconds while the model loads.</p>
-                    </div>
-                  ) : (
-                    <div className="flex size-full flex-col items-center justify-center gap-1 p-4 text-center">
-                      <p className="m-0 text-ui text-ink">Add a photo to turn it into {mode === 'ascii' ? 'ASCII characters' : 'glyphs'}.</p>
-                      <p className="m-0 text-note text-sub">The photo stays on this device.</p>
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              <p className={`m-0 min-h-[29px] shrink-0 border-t border-rule-soft px-3 py-1.5 text-note ${
-                photo.error || (photo.result && photo.result.points > MAX_POINTS) ? 'text-accent' : 'text-sub'
-              }`}>
-                {photo.error ||
-                  (photo.result
-                    ? `${photo.result.characters.toLocaleString()} ${mode === 'ascii' ? 'characters' : 'glyphs'} · ${photo.result.strokes.toLocaleString()} strokes · ${photo.result.points.toLocaleString()} points${
-                        photo.result.points > MAX_POINTS ? ' — too many, use fewer columns' : ''
-                      }`
-                    : 'Darker parts of the photo get denser characters.')}
-              </p>
-            </>
-          )}
+          <ModeBoundary key={mode} name={label}>{view.main}</ModeBoundary>
         </section>
 
         {/* portrait: a two-up strip under the stage; wide: the right column */}
         <aside className="grid min-w-0 shrink-0 grid-cols-2 border-t border-ink wide:block wide:min-h-0 wide:overflow-y-auto wide:border-t-0 wide:border-l">
           <div className="min-w-0 border-r border-rule-soft wide:border-r-0">
-            {mode === 'draw' ? (
-              <>
-                <SectionHead title="Repeat preview" meta="Horizontal · vertical seams" />
-                <div className="p-3 wide:border-b wide:border-rule-soft">
-                  <RepeatPreview strokes={strokes.current} step={step} />
-                </div>
-              </>
-            ) : (
-              <>
-                <SectionHead title="Photo" meta={photo.name || undefined} />
-                <div className="p-3 wide:border-b wide:border-rule-soft">
-                  {/* small thumbnail on phones so the sketch gets the space; full width in the side column */}
-                  <div className="flex justify-center">
-                    {photo.preview && (
-                      <img
-                        src={photo.preview}
-                        alt="Source photo"
-                        className="block h-16 w-auto bg-hover object-contain outline outline-rule-soft grayscale wide:h-auto wide:w-full"
-                      />
-                    )}
-                  </div>
-                </div>
-              </>
-            )}
+            <ModeBoundary key={mode} name={label}>{view.side}</ModeBoundary>
           </div>
 
           <div className="min-w-0">
@@ -300,6 +154,7 @@ export function Studio() {
           </div>
           </div>
         </aside>
+      </div>
       </div>
     </div>
   );

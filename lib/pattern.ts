@@ -176,27 +176,3 @@ export function finalLayers(strokes: Stroke[], step: Step, columns = COLUMNS, ro
     return output.length ? [{ marker, strokes: output }] : [];
   });
 }
-
-/* PNG export (disabled)
-export function exportPNG(strokes: Stroke[], step: Step, onDone: (message: string) => void) {
-  const png = document.createElement('canvas');
-  png.width = 2048;
-  png.height = Math.round((2048 * ROWS) / COLUMNS);
-  const ctx = png.getContext('2d')!;
-  ctx.fillStyle = '#fff';
-  ctx.fillRect(0, 0, png.width, png.height);
-  drawRepeats(ctx, strokes, png.width, png.height, COLUMNS, ROWS, step, 10);
-  png.toBlob((blob) => {
-    if (!blob) return onDone('Could not save the PNG. Please try again.');
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'bottle-pattern.png';
-    document.body.append(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 30000);
-    onDone('PNG saved.');
-  });
-}
-*/

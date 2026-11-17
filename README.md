@@ -47,7 +47,7 @@ Tips:
 
 ## Photo modes: ASCII and Glyph
 
-Switch the tabs at the top of the editor from **Draw** to **ASCII** or **Glyph**, then **Add photo** (on a tablet this can open the camera). The whole photo is used at its own proportions (nothing is cropped) and split into square cells; darker cells get denser characters.
+In the left bar, open **Yewon › ASCII** or **Yewon › Glyph** (the ☰ button in the header shows or hides the bar), then **Add photo** (on a tablet this can open the camera). The whole photo is used at its own proportions (nothing is cropped) and split into square cells; darker cells get denser characters.
 
 - On the bottle the pattern keeps the photo's real proportions: Grasshopper measures the bottle and uses the largest area that fits within the front 180° and 60% of the body height. Wide photos use the full 180°; tall photos get narrower but taller. `out` shows the area used.
 - **Columns** is the number of cells across; tall photos get more rows. Removed backgrounds always stay empty, even with **Invert**.
@@ -117,25 +117,100 @@ For drawn patterns, the horizontal axis maps to ±90° around the bottle's front
 
 ## Developing the editor
 
-Next.js 15 (App Router), React 19, TypeScript and Tailwind CSS 4. The project uses **npm**.
+Next.js 15 (App Router), React 19, TypeScript and Tailwind CSS 4. You need **Node.js 20 or newer** (`node -v`).
+
+### Install and run
+
+Clone the repo, then use **either** Yarn or npm:
 
 ```sh
-npm install        # once
-npm run dev        # editor at http://127.0.0.1:3000/ (run `python3 bridge.py` alongside to test sending)
-npm run build      # static site in out/, served by bridge.py
-npm run package    # build + dist/bottle-pattern-studio.zip for the Rhino computer
+git clone https://github.com/YewonCALLI/ITAR2026.git
+cd ITAR2026
+
+# Yarn
+yarn               # install (once, and again after pulling if package.json changed)
+yarn dev           # editor at http://127.0.0.1:3000/
+
+# or npm
+npm install
+npm run dev
 ```
 
-The dev server forwards `/api/*` to the bridge at `http://127.0.0.1:8765` (override with `BRIDGE_URL`) and only listens on this computer. To test with a tablet, build and use the bridge address. Run `npm run package` again after changing the editor or the .gh, then send the new ZIP.
+| Yarn | npm | What it does |
+|---|---|---|
+| `yarn dev` | `npm run dev` | Editor at http://127.0.0.1:3000/, reloads on save |
+| `yarn build` | `npm run build` | Static site in `out/`, served by `bridge.py` |
+| `yarn typecheck` | `npm run typecheck` | Type-check everything; run before opening a PR |
+| `yarn package` | `npm run package` | Build + `dist/bottle-pattern-studio.zip` for the Rhino computer |
+
+- `dev` and `build` first copy the background-removal runtime into `public/ort/` (`scripts/copy-ort.mjs`), so they work the same with Yarn 1, Yarn 2+ and npm. `.yarnrc.yml` makes Yarn 2+ install into `node_modules` for this.
+- `package-lock.json` is the only lockfile in git. Yarn creates a local `yarn.lock`, which is ignored.
+- The dev server forwards `/api/*` to the bridge at `http://127.0.0.1:8765` (override with `BRIDGE_URL`) and only listens on this computer. To test sending, run `python3 bridge.py` alongside. To test with a tablet, build and use the bridge address. Run `package` again after changing the editor or the .gh, then send the new ZIP.
+
+### Adding your own pattern mode
+
+Each person has a folder in `components/modes/`. Every mode in it shows up in the left bar under that person's name.
+
+```
+components/modes/
+  index.ts         folders shown in the left bar (Yewon, Diego); you rarely touch this
+  types.ts         the contract every mode follows (shared; change only by agreement)
+  yewon/
+    index.ts       YEWON_MODES: Yewon's list
+    seamless_pattern.tsx, photo.tsx
+  diego/
+    index.ts       DIEGO_MODES: Diego's list
+    template.tsx   example mode to copy (concentric rings)
+```
+
+1. Copy `diego/template.tsx` to `<your folder>/<your-mode>.tsx`.
+2. Give it a unique tab id and a label, e.g. `tabs: [{ id: 'diego-wave', label: 'Wave' }]`.
+3. Import it in **your folder's** `index.ts` and add it to your list.
+
+A mode is a React hook that returns three things (see `types.ts`):
+
+- `main`: everything under the left bar (toolbar, `MarkerPicker`, the stage, one line of help)
+- `side`: the first box in the right column (a preview, tips…)
+- `payload()`: what **Apply to bottle** sends: `{ layers, aspect? }` with 0–1 coordinates over the bottle field, or a message string if something is missing
+
+The studio handles the marker colour, pairing, sending and status messages for you. Every mode keeps its state while another mode is open.
+
+### Working together without breaking each other's modes
+
+- **Stay in your own folder.** Put your mode's code in `components/modes/<you>/` and longer maths in `lib/<you>/`. Don't edit the other person's folder; ask them or open an issue instead.
+- **Shared files** (`components/Studio.tsx`, `components/modes/types.ts`, `components/modes/index.ts`, `lib/pattern.ts`, `lib/background.ts`, `hooks/`, `bridge.py`, `grasshopper_receiver.py`, the `.gh`) change only in their own small PR that both of you agree on.
+- **Tab ids must be unique.** Prefix them with your name (`diego-wave`). A duplicate stops the app with a message naming both owners.
+- **Errors stay in their mode.** If one mode crashes while rendering, only that mode shows the error; the left bar, other modes and Apply keep working. Errors thrown in a mode's hook logic (outside JSX) can still stop the whole page, so test your mode before merging.
+- **Saved settings:** prefix any `localStorage` key with your name (`diego.wave.size`).
+- **Git:** one branch per mode (`diego/wave`), pull `main` before you start, open a PR, and run `typecheck` + `build` before merging. The `.gh` file is binary and can't be merged: only one person edits it at a time.
+
+### Reusing background removal
+
+Don't add another model or copy `lib/background.ts`. Use the shared hook, which loads the same U²-Net model the ASCII/Glyph modes use (it's loaded once per page and shared by every mode):
+
+```tsx
+import { useBackgroundRemoval } from '@/hooks/useBackgroundRemoval';
+
+const [removeBg, setRemoveBg] = useState(false);
+const bg = useBackgroundRemoval(image, removeBg); // image: HTMLImageElement | null
+const source = removeBg ? bg.canvas : image;      // null while removing; show bg.removing / bg.error
+```
+
+`bg.url` is the cut-out as a data URL for an `<img>` thumbnail. The model (`public/models/u2netp.onnx`) and runtime (`public/ort/`) are served by this site, so it works offline and photos never leave the device.
+
+### Where things are
 
 - `app/globals.css`: design tokens (colour, type, text sizes, breakpoints)
-- `components/Studio.tsx`: app state, actions and layout
-- `components/DrawCanvas.tsx`, `RepeatPreview.tsx`: drawing canvas and repeat preview
+- `components/Studio.tsx`: app layout, pairing and sending; runs the modes
+- `components/ModeSidebar.tsx`: left bar with a folder per person
+- `components/ModeBoundary.tsx`: keeps a mode's rendering error inside that mode
+- `components/modes/`: pattern modes (see above)
+- `components/DrawCanvas.tsx`, `RepeatPreview.tsx`: Seamless Pattern canvas and repeat preview
 - `components/MarkerPicker.tsx`: marker colours and per-marker clearing
-- `components/ModeTabs.tsx`, `PhotoControls.tsx`, `PhotoCanvas.tsx`, `hooks/usePhoto.ts`: photo modes (tabs, photo settings, preview)
+- `components/PhotoControls.tsx`, `PhotoCanvas.tsx`, `hooks/usePhoto.ts`: photo modes (photo settings, preview)
+- `hooks/useBackgroundRemoval.ts`, `lib/background.ts`, `public/models/`: background removal (U²-Net u2netp, Apache-2.0, on onnxruntime-web)
 - `lib/glyphs.ts`, `lib/photo.ts`: single-line ASCII and glyph sets; photo-to-grid conversion
 - `lib/outline.ts`: ASCII Outline style (marching-squares outline, 0 / 1 / 7 placement)
-- `lib/background.ts`, `public/models/`: background removal (U²-Net u2netp, Apache-2.0, on onnxruntime-web). `scripts/copy-ort.mjs` copies the WebAssembly runtime into `public/ort/` before `dev` and `build`
 - `lib/hershey.ts`: Hershey Sans 1-stroke glyphs for printable ASCII (generated from the MIT-licensed `hersheytext` package; the Hershey fonts are public domain)
 - `components/Tutorial.tsx`: first-visit tutorial (reopen with **Guide**; seen state in localStorage `itar2026.tutorialSeen`)
 - `components/PairingDialog.tsx`, `hooks/usePairing.ts`: pairing code auto-fill and the tablet QR

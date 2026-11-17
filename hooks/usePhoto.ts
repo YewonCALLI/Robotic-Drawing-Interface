@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { GLYPH_SETS, type PhotoMode } from '@/lib/glyphs';
-import { removeBackground } from '@/lib/background';
+import { useBackgroundRemoval } from './useBackgroundRemoval';
 import { outlinePattern } from '@/lib/outline';
 import { aspectOf, DEFAULT_PHOTO_SETTINGS, measure, photoPattern, toResult, type PhotoSettings } from '@/lib/photo';
 
@@ -18,32 +18,15 @@ export function usePhoto(mode: PhotoMode, marker: number, active: boolean) {
   const [name, setName] = useState('');
   const [error, setError] = useState('');
   const [settings, setSettings] = useState<PhotoSettings>(DEFAULT_PHOTO_SETTINGS);
-  // Background removal: the cut-out is cached per photo; the model loads on first use.
+  // Background removal: shared hook (the model loads on first use and is reused by every mode).
   const [removeBg, setRemoveBg] = useState(false);
-  const [cutout, setCutout] = useState<{ image: HTMLImageElement; canvas: HTMLCanvasElement; url: string } | null>(null);
-  const [removing, setRemoving] = useState(false);
-
+  const bg = useBackgroundRemoval(image, removeBg);
+  const removing = bg.removing;
   useEffect(() => {
-    if (!removeBg || !image || cutout?.image === image) return;
-    let cancelled = false;
-    setRemoving(true);
-    setError('');
-    removeBackground(image)
-      .then((canvas) => {
-        if (!cancelled) setCutout({ image, canvas, url: canvas.toDataURL('image/png') });
-      })
-      .catch(() => {
-        if (cancelled) return;
-        setRemoveBg(false);
-        setError('Background removal failed to load. The photo is used as is.');
-      })
-      .finally(() => {
-        if (!cancelled) setRemoving(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [removeBg, image, cutout]);
+    if (!bg.error) return;
+    setRemoveBg(false);
+    setError(bg.error);
+  }, [bg.error]);
 
   useEffect(() => () => {
     if (url) URL.revokeObjectURL(url);
@@ -84,7 +67,7 @@ export function usePhoto(mode: PhotoMode, marker: number, active: boolean) {
     img.src = next;
   }
 
-  const source = removeBg ? (cutout?.image === image ? cutout.canvas : null) : image;
+  const source = removeBg ? bg.canvas : image;
   const outline = mode === 'ascii' && settings.style === 'outline';
   const grid = useMemo(() => (source ? measure(source, settings.columns) : null), [source, settings.columns]);
   const fine = useMemo(
@@ -103,7 +86,7 @@ export function usePhoto(mode: PhotoMode, marker: number, active: boolean) {
   const update = (patch: Partial<PhotoSettings>) => setSettings((s) => ({ ...s, ...patch }));
 
   /** What the thumbnail shows: the cut-out when background removal is on. */
-  const preview = removeBg && cutout?.image === image ? cutout.url : url;
+  const preview = removeBg && bg.url ? bg.url : url;
 
   /** The photo's width/height; the pattern keeps these proportions on the bottle. */
   const aspect = image ? aspectOf(image) : 1.5;

@@ -3,10 +3,8 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "predev": "node scripts/copy-ort.mjs",
-    "dev": "next dev --hostname 127.0.0.1",
-    "prebuild": "node scripts/copy-ort.mjs",
-    "build": "next build",
+    "dev": "node scripts/copy-ort.mjs && next dev --hostname 127.0.0.1",
+    "build": "node scripts/copy-ort.mjs && next build",
     "bridge": "python3 bridge.py --bind 0.0.0.0",
     "typecheck": "tsc --noEmit",
     "package": "npm run build && rm -rf dist && mkdir -p dist/bottle-pattern-studio && cp -R out bridge.py grasshopper_receiver.py README.md *.gh dist/bottle-pattern-studio/ && cd dist && zip -qr bottle-pattern-studio.zip bottle-pattern-studio"

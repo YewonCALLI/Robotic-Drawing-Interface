@@ -24,7 +24,7 @@ export function Header({ sending, onApply, onGuide, current, navOpen, onToggleNa
           <span aria-hidden>☰</span>
           <span className="truncate">{current}</span>
         </Button>
-        <h1 className="m-0 hidden font-en text-lg font-semibold studio:block studio:text-xl tracking-en whitespace-nowrap text-ink">ITAR 2026</h1>
+        <h1 className="m-0 hidden font-en text-lg font-semibold studio:block studio:text-xl tracking-en whitespace-nowrap text-ink">DiWYKu</h1>
       </div>
       <div className="flex shrink-0 items-center gap-1.5">
         <Button onClick={onGuide}>Guide</Button>

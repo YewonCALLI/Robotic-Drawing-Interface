@@ -33,8 +33,8 @@ const PAGES: { title: string; body: string; figure?: Arrangement }[] = [
     figure: 'swapY',
   },
   {
-    title: 'Or start from a photo',
-    body: 'Switch to ASCII or Glyph at the top and add a photo. Darker parts become denser characters, each drawn as single lines the robot can follow. Adjust Columns, Contrast and Brightness until it reads well.',
+    title: 'Or weave a pattern',
+    body: 'Open Weave in the left bar. Click squares in the Draft to choose which thread is on top, and click the colour chips along its edges to give each thread colour A, B or C. The cloth repeats across the bottle, drawn as hatched threads the robot can follow.',
   },
   {
     title: 'Send to the bottle',

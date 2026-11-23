@@ -45,28 +45,16 @@ Tips:
 - Change the Value List only after a marker is finished; `selected` updates immediately.
 - A new pattern from a tablet recomputes the component. Don't send while the robot is drawing, or bake first.
 
-## Photo modes: ASCII and Glyph
+## Weave mode
 
-In the left bar, open **Yewon › ASCII** or **Yewon › Glyph** (the ☰ button in the header shows or hides the bar), then **Add photo** (on a tablet this can open the camera). The whole photo is used at its own proportions (nothing is cropped) and split into square cells; darker cells get denser characters.
+In the left bar, open **Yewon › Weave**. You edit a small draft that repeats into a woven cloth.
 
-- On the bottle the pattern keeps the photo's real proportions: Grasshopper measures the bottle and uses the largest area that fits within the front 180° and 60% of the body height. Wide photos use the full 180°; tall photos get narrower but taller. `out` shows the area used.
-- **Columns** is the number of cells across; tall photos get more rows. Removed backgrounds always stay empty, even with **Invert**.
+- **Draft** (right column): each square is one crossing. Black = warp (vertical thread) on top, white = weft (horizontal thread) on top. Click a square, or click the cloth itself, to swap it.
+- **Colours**: the chips along the top (warp) and left (weft) of the draft give each thread colour slot A, B or C; click one to cycle it. Pick a slot with the **A / B / C** buttons, then choose its marker. Changing only the colour order turns the same weave into stripes, houndstooth, pinwheels and so on.
+- **Columns / Rows** set the draft size, **Repeat ↔ / ↕** how often it repeats, **Thread** the thread width and **Fill** the number of hatch lines inside each thread (0 = outlines only). Warp is hatched ╲ and weft ╱.
+- Each marker used is sent as its own layer. More than 30,000 points can't be sent; use fewer repeats or less fill.
 
-- **ASCII · Outline** (default) traces the photo like a contour drawing:
-  1. The boundary between light and dark (mid-grey) is drawn as a line. **Brightness** moves where that boundary falls.
-  2. A `0` sits on the outline every 2 cells.
-  3. Away from the outline, digits are scattered by ordered dithering: `7` in dark areas, `1` in mid-tones, nothing in light areas. Darker areas get more digits, never a solid block.
-- **ASCII · Ramp** fills every cell with one of all 94 printable ASCII characters (letters, digits, symbols), drawn in the Hershey single-stroke font. Each cell gets the character whose ink is closest to its darkness.
-- **Glyph** uses square CJK-style characters (一 二 三 川 口 日 月 田 目 冊 囲 回) whose density grows with their number of strokes.
-- Every character is drawn with **single lines** (no filled shapes), so the robot can trace it with a pen.
-- The photo's tones are stretched automatically (auto levels), so even flat photos use the full range of characters.
-- **Columns** sets the grid size; **Contrast**, **Brightness**, **Detail** (edge sharpening, so features like eyes survive the coarse grid) and **Invert** shape the result. The bar under the preview shows the number of characters, strokes and points.
-- **Remove background** finds the subject and drops the background, so only the subject turns into characters. It runs a small model (U²-Net, 4.6 MB) in the browser: the first use takes a few seconds to load, nothing is uploaded, and it works without internet because the model and runtime are served by the Rhino computer. Photos with a transparent background (PNG) also stay empty where transparent.
-- The whole result is sent as one layer in the selected marker colour. More than 30,000 points can't be sent. Lower **Columns** if needed.
-- The photo is processed in the browser and never uploaded.
-- More columns means many more strokes for the robot to draw and more mapping work in Grasshopper. Start around 30–40 columns.
-
-The glyph shapes live in `lib/glyphs.ts`; each set is sorted by ink automatically, so you can add or redraw characters there.
+The drawing logic lives in `lib/weave.ts`.
 
 ## Grasshopper component
 
@@ -186,7 +174,7 @@ The studio handles the marker colour, pairing, sending and status messages for y
 
 ### Reusing background removal
 
-Don't add another model or copy `lib/background.ts`. Use the shared hook, which loads the same U²-Net model the ASCII/Glyph modes use (it's loaded once per page and shared by every mode):
+Don't add another model or copy `lib/background.ts`. Use the shared hook, which loads the U²-Net model once per page and shares it between every mode:
 
 ```tsx
 import { useBackgroundRemoval } from '@/hooks/useBackgroundRemoval';

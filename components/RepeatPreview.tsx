@@ -2,18 +2,20 @@
 import { useCanvas } from '@/hooks/useCanvas';
 import { drawGuide, drawRepeats, type Step, type Stroke } from '@/lib/pattern';
 
-export function RepeatPreview({ strokes, step }: { strokes: Stroke[]; step: Step }) {
+export function RepeatPreview({ strokes, step, columns = 3, rows = 2 }: {
+  strokes: Stroke[]; step: Step; columns?: number; rows?: number;
+}) {
   const canvasRef = useCanvas((ctx, w, h) => {
-    drawGuide(ctx, w / 3, 0, w / 3, h, false);
-    drawGuide(ctx, (w * 2) / 3, 0, (w * 2) / 3, h, false);
-    drawGuide(ctx, 0, h / 2, w, h / 2, false);
-    drawRepeats(ctx, strokes, w, h, 3, 2, step, Math.max(1.5, h * 0.01));
+    for (let i = 1; i < columns; i++) drawGuide(ctx, (w * i) / columns, 0, (w * i) / columns, h, false);
+    for (let j = 1; j < rows; j++) drawGuide(ctx, 0, (h * j) / rows, w, (h * j) / rows, false);
+    drawRepeats(ctx, strokes, w, h, columns, rows, step, Math.max(1.5, (h / rows) * 0.02));
   });
   return (
     <canvas
       ref={canvasRef}
-      aria-label="Tile repeated horizontally and vertically"
-      className="block aspect-[1.5] w-full outline outline-rule-soft"
+      aria-label={`Tile repeated ${columns} across and ${rows} down`}
+      style={{ aspectRatio: `${columns} / ${rows}` }}
+      className="block w-full outline outline-rule-soft"
     />
   );
 }

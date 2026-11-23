@@ -1,71 +1,92 @@
 'use client';
 /**
- * Starting point for a new pattern mode (shown as the "Template" tab). To make your own:
- *   1. Copy this file to components/modes/diego/<your-mode>.tsx and rename things
- *      (the tab id must be unique across all modes).
- *   2. In diego/index.ts, import it and add it to DIEGO_MODES.
- * Keep your mode's code in this folder so two people rarely edit the same file. Shared files
- * (Studio, lib/pattern.ts, modes/types.ts) are best changed in a separate PR.
- *
- * Reusable pieces (import them; don't copy or edit them):
- *   - useBackgroundRemoval(image, enabled) from '@/hooks/useBackgroundRemoval': cut-out photo,
- *     using the same U²-Net model the ASCII/Glyph modes load (loaded once, shared).
- *   - MarkerPicker, PhotoCanvas, Button, SectionHead from components/.
- *   - Glyph sets and Hershey letters from lib/glyphs.ts and lib/hershey.ts.
+ * Hatch mode: a photo becomes a pen-and-ruler drawing. The photo is split into a few tones, each
+ * tone into regions, and every region is filled with parallel lines — tighter lines for darker
+ * tones, a different angle per region. Algorithm in ./hatch.ts.
  */
 import { useMemo, useState } from 'react';
 import type { Layer } from '@/lib/pattern';
+import { MAX_POINTS } from '@/lib/photo';
+import { Button } from '../../Button';
 import { MarkerPicker } from '../../MarkerPicker';
 import { PhotoCanvas } from '../../PhotoCanvas';
 import { SectionHead } from '../../SectionHead';
 import type { ModeContext, ModeModule, ModeView } from '../types';
+import { DEFAULT_HATCH, hatch, type HatchSettings } from './hatch';
+import { Slider, Toggle, usePhotoSource } from './shared';
 
-/** Example: concentric circles. Each stroke is a list of [x, y] in 0–1 over the bottle field. */
-function rings(count: number, marker: number): Layer {
-  const strokes = Array.from({ length: count }, (_, i) => {
-    const r = ((i + 1) / count) * 0.45;
-    return Array.from({ length: 65 }, (_, k): [number, number] => {
-      const t = (k / 64) * Math.PI * 2;
-      return [0.5 + r * Math.cos(t), 0.5 + r * Math.sin(t)];
-    });
-  });
-  return { marker, strokes };
-}
+function useHatchMode({ active, marker, setMarker }: ModeContext): ModeView {
+  const photo = usePhotoSource(active !== null);
+  const [s, setS] = useState<HatchSettings>(DEFAULT_HATCH);
+  const update = (patch: Partial<HatchSettings>) => setS((v) => ({ ...v, ...patch }));
 
-function useTemplateMode({ marker, setMarker }: ModeContext): ModeView {
-  const [count, setCount] = useState(5);
-  const layer = useMemo(() => rings(count, marker), [count, marker]);
+  const result = useMemo(() => (photo.source ? hatch(photo.source, s) : null), [photo.source, s]);
+  const layer: Layer | null = useMemo(
+    () => (result && result.strokes.length ? { marker, strokes: result.strokes } : null),
+    [result, marker],
+  );
+  const tooMany = result ? result.points > MAX_POINTS : false;
+  const { aspect } = photo;
 
   const main = (
     <>
-      <div className="flex min-h-11 shrink-0 items-center gap-2 border-b border-rule-soft px-2.5 py-2 text-ui text-ink">
-        <label htmlFor="rings">Rings</label>
-        <input id="rings" type="range" min={1} max={20} value={count} onChange={(e) => setCount(Number(e.target.value))} />
-        <output className="text-note text-sub">{count}</output>
+      <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-rule-soft px-2.5 py-2 text-ui text-ink">
+        {photo.picker}
+        <Slider id="h-tones" label="Tones" min={2} max={8} value={s.tones} onChange={(tones) => update({ tones })} />
+        <Slider id="h-min" label="Gap min" min={2} max={200} value={s.minGap} onChange={(minGap) => update({ minGap, maxGap: Math.max(minGap, s.maxGap) })} />
+        <Slider id="h-max" label="Gap max" min={2} max={200} value={s.maxGap} onChange={(maxGap) => update({ maxGap, minGap: Math.min(maxGap, s.minGap) })} />
+        <Slider id="h-detail" label="Detail" min={60} max={320} step={10} value={s.detail} onChange={(detail) => update({ detail })} />
+        <Slider id="h-smooth" label="Smooth" min={0} max={6} value={s.smooth} onChange={(smooth) => update({ smooth })} />
+        <Slider id="h-area" label="Min region" min={0} max={40} value={s.minArea} onChange={(minArea) => update({ minArea })} />
+        <Slider id="h-grid" label="Grid tones" min={0} max={4} value={s.gridTones} onChange={(gridTones) => update({ gridTones })} />
+        <Toggle label="Vary angle" on={s.vary} set={(vary) => update({ vary })} />
+        <Toggle label="Outlines" on={s.outlines} set={(outlines) => update({ outlines })} />
+        <Toggle label="White = blank" on={s.blankLight} set={(blankLight) => update({ blankLight })} />
+        <Toggle label="Split by color" on={s.colors} set={(colors) => update({ colors })} />
+        <Toggle label="Invert" on={s.invert} set={(invert) => update({ invert })} />
+        <Toggle label="Remove background" on={photo.removeBg} set={photo.setRemoveBg} />
+        <Button onClick={() => update({ seed: s.seed + 1 })}>Shuffle angles</Button>
       </div>
       <MarkerPicker active={marker} onPick={setMarker} />
       <div className="stage flex min-h-0 flex-1 items-center justify-center p-3 studio:p-8">
-        <div className="aspect-square w-[min(100cqw,100cqh)] bg-white outline outline-ink">
-          <PhotoCanvas layer={layer} cols={count * 2} />
+        <div className="bg-white outline outline-ink" style={{ aspectRatio: aspect, width: `min(100cqw, calc(100cqh * ${aspect}))` }}>
+          {layer ? (
+            <PhotoCanvas layer={layer} cols={160} />
+          ) : (
+            <div className="flex size-full items-center justify-center p-4 text-center text-ui text-ink">
+              {photo.removing ? 'Removing background…' : 'Add a photo to turn it into hatching.'}
+            </div>
+          )}
         </div>
       </div>
-      <p className="m-0 min-h-[29px] shrink-0 border-t border-rule-soft px-3 py-1.5 text-note text-sub">
-        One line of help for this mode.
+      <p className={`m-0 min-h-[29px] shrink-0 border-t border-rule-soft px-3 py-1.5 text-note ${photo.error || tooMany ? 'text-accent' : 'text-sub'}`}>
+        {photo.error ||
+          (result
+            ? `${result.regions.toLocaleString()} regions · ${result.strokes.length.toLocaleString()} strokes · ${result.points.toLocaleString()} points${tooMany ? ' — too many, raise the gaps or lower detail' : ''}`
+            : 'Darker tones get tighter lines; each region gets its own angle.')}
       </p>
     </>
   );
 
   const side = (
     <>
-      <SectionHead title="Template" />
-      <div className="p-3 text-note text-sub wide:border-b wide:border-rule-soft">Anything useful: a preview, tips…</div>
+      <SectionHead title="Hatch" meta={photo.name || undefined} />
+      {photo.thumbnail}
     </>
   );
 
-  return { main, side, payload: () => ({ layers: [layer] }) };
+  function payload() {
+    if (!layer) return photo.image ? 'Nothing to draw. Lower "Tones" or turn off "White = blank".' : 'Add a photo first.';
+    if (result && result.points > MAX_POINTS) {
+      return `Too detailed to send (${result.points.toLocaleString()} points, max ${MAX_POINTS.toLocaleString()}). Raise the gaps or lower Detail.`;
+    }
+    return { layers: [layer], aspect };
+  }
+
+  return { main, side, payload };
 }
 
 export const templateMode: ModeModule = {
-  tabs: [{ id: 'template', label: 'Template' }],
-  use: useTemplateMode,
+  tabs: [{ id: 'hatch', label: 'Hatch' }],
+  use: useHatchMode,
 };

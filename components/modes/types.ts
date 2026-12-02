@@ -12,8 +12,12 @@ export type ModeContext = {
   say: (text: string, alert?: boolean) => void;
 };
 
-/** What gets sent to Rhino. Coordinates in each layer are normalized 0–1 over the bottle field. */
-export type Payload = { layers: Layer[]; aspect?: number };
+/**
+ * What gets sent to Rhino. Coordinates in each layer are normalized 0–1 over the bottle field.
+ * `aspect` (width/height) keeps proportions but scales the pattern to fill the bottle;
+ * `size` ([width, height] in mm) draws it at exactly that size instead.
+ */
+export type Payload = { layers: Layer[]; aspect?: number; size?: [number, number] };
 
 /** What a mode renders, and what it sends when Apply is pressed. */
 export type ModeView = {

@@ -19,6 +19,7 @@ export function Header({ sending, onApply, onGuide, current, navOpen, onToggleNa
           aria-expanded={navOpen}
           aria-label={navOpen ? 'Hide patterns' : 'Show patterns'}
           onClick={onToggleNav}
+          data-tour="library-toggle"
           className="min-w-0 gap-1.5 px-2.5"
         >
           <span aria-hidden>☰</span>
@@ -28,7 +29,7 @@ export function Header({ sending, onApply, onGuide, current, navOpen, onToggleNa
       </div>
       <div className="flex shrink-0 items-center gap-1.5">
         <Button onClick={onGuide}>Guide</Button>
-        <Button filled onClick={onApply} disabled={sending}>
+        <Button filled onClick={onApply} disabled={sending} data-tour="apply">
           Apply to bottle
         </Button>
       </div>

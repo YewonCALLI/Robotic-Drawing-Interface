@@ -2,12 +2,13 @@
   "name": "bottle-pattern-studio",
   "version": "1.0.0",
   "private": true,
+  "license": "MIT",
   "scripts": {
     "dev": "node scripts/copy-ort.mjs && next dev --hostname 127.0.0.1",
     "build": "node scripts/copy-ort.mjs && next build",
     "bridge": "python3 bridge.py --bind 0.0.0.0",
     "typecheck": "tsc --noEmit",
-    "package": "npm run build && rm -rf dist && mkdir -p dist/bottle-pattern-studio && cp -R out bridge.py grasshopper_receiver.py README.md *.gh dist/bottle-pattern-studio/ && cd dist && zip -qr bottle-pattern-studio.zip bottle-pattern-studio"
+    "package": "npm run build && rm -rf dist && mkdir -p dist/bottle-pattern-studio && cp -R out bridge.py grasshopper_receiver.py README.md LICENSE *.gh dist/bottle-pattern-studio/ && cd dist && zip -qr bottle-pattern-studio.zip bottle-pattern-studio"
   },
   "dependencies": {
     "next": "^15.3.0",

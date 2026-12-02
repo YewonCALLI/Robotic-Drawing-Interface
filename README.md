@@ -1,60 +1,154 @@
 # Bottle Pattern Studio
 
-Draw a repeating tile on a tablet or phone, press **Apply to bottle**, and Rhino 8 / Grasshopper maps it onto the front 180° of the bottle. Strokes are split by marker colour so the robot can draw one marker at a time. The server runs inside Rhino (started by the Grasshopper component), so the Rhino computer never needs a terminal.
+Draw a pattern on a tablet or phone, see it wrap around a bottle in Rhino, then have an **ABB IRB 120** robot arm draw it on the real bottle with markers.
 
-## What you need
-
-- **Rhino 8** (the component is a Python 3 Script component).
-- The Grasshopper plugins used by the definition, such as **RC ABB**. Missing plugins show up as "missing components" when the .gh opens.
-- The Rhino model the definition references (the bottle and robot cell `.3dm`). Open it before the .gh.
-- The tablet and the Rhino computer on the **same network**. Some school or office Wi-Fi blocks device-to-device traffic; if the QR link won't open, use a phone hotspot or a separate router.
-
-## Quick start (Rhino computer)
-
-1. Unzip `bottle-pattern-studio.zip`. It contains the built editor (`out/`), `bridge.py`, `grasshopper_receiver.py` and the Grasshopper definition, so **no Node.js or install** is needed.
-2. In Rhino 8, open the `.3dm`, then open `ITAR_IRB120_marker_holder_v4.ghx.gh` from the unzipped folder. The component starts the server and `out` shows **Bridge running**.
-3. If your firewall asks whether Rhino may accept incoming connections, choose **Allow** (macOS) or allow on **private networks** (Windows).
-4. On the same computer, open **http://127.0.0.1:8765/** in a browser. The pairing code fills in automatically. Press **Tablet QR**.
-5. Scan the QR code with the tablet's camera. The editor opens with the code filled in, and the tablet remembers it.
-6. Draw, press **Apply to bottle**, and the pattern appears on the bottle in Rhino. No Fetch button needed.
-
-`127.0.0.1` means "this computer", so that address only works on the Rhino computer itself. Tablets use the address inside the QR code (`http://192.168.x.x:8765/`).
-
-## Drawing with markers
-
-1. In the editor, pick a marker colour above the tile and draw. You don't need all eight: only markers that have strokes are sent.
-2. In Grasshopper, choose a marker in the **Value List** connected to `marker`. `selected` then contains only that marker's strokes. Feed it to the robot path.
-3. When the robot finishes, swap the physical marker, choose the next one in the Value List and run again. The `markers` output lists the markers this pattern uses.
-4. Optionally press **bake** to save every marker into Rhino layers (`Bottle Pattern::Gold`, …). Pressing it again replaces those layers' contents with the current pattern.
-
-Value List contents (name = value):
+You don't need to write code or use a terminal. If you can open a file in Rhino and Grasshopper, you can use this.
 
 ```
-White = 0
-Gold = 1
-Silver = 2
-Bronze = 3
-Red = 4
-Blue = 5
-Green = 6
-Black = 7
+ Tablet / phone            Rhino computer                  Robot
+ ───────────────           ───────────────────             ─────────────
+ draw a pattern   ──Wi-Fi──▶ Grasshopper wraps it   ──────▶ draws it with
+ press "Apply"               around the bottle              one marker
+                                                             at a time
 ```
 
-Tips:
+- **The tablet** runs a drawing app in its web browser. Nothing to install.
+- **Rhino 8 + Grasshopper** receives the drawing and maps it onto the front half (180°) of the bottle.
+- **The robot** draws one marker colour at a time. You swap the marker by hand between colours.
 
-- Change the Value List only after a marker is finished; `selected` updates immediately.
-- A new pattern from a tablet recomputes the component. Don't send while the robot is drawing, or bake first.
+---
 
-## Weave mode
+## 1. What you need
 
-In the left bar, open **Yewon › Weave**. You edit a small draft that repeats into a woven cloth.
+| | |
+|---|---|
+| 💻 **A computer with Rhino 8** | Windows or Mac. This is the "Rhino computer" in the steps below. |
+| 🧩 **Grasshopper plugins** | The robot plugin **RC ABB** and any other plugins the definition uses. If one is missing, Grasshopper shows it as a red "missing component" when you open the file. |
+| 🍾 **The Rhino model (`.3dm`)** | The bottle and robot cell that the Grasshopper file expects. |
+| 📱 **A tablet or phone** | Any device with a camera and a web browser (iPad, Android, iPhone…). |
+| 📶 **One shared Wi-Fi network** | The tablet and the Rhino computer must be on the **same Wi-Fi**. School and office Wi-Fi often blocks devices from talking to each other. If that happens, use a phone hotspot or a small router of your own. |
 
-- **Draft** (right column): each square is one crossing. Black = warp (vertical thread) on top, white = weft (horizontal thread) on top. Click a square, or click the cloth itself, to swap it.
-- **Colours**: the chips along the top (warp) and left (weft) of the draft give each thread colour slot A, B or C; click one to cycle it. Pick a slot with the **A / B / C** buttons, then choose its marker. Changing only the colour order turns the same weave into stripes, houndstooth, pinwheels and so on.
-- **Columns / Rows** set the draft size, **Repeat ↔ / ↕** how often it repeats, **Thread** the thread width and **Fill** the number of hatch lines inside each thread (0 = outlines only). Warp is hatched ╲ and weft ╱.
-- Each marker used is sent as its own layer. More than 30,000 points can't be sent; use fewer repeats or less fill.
+You do **not** need Node.js, Python, a terminal, or any coding tools.
 
-The drawing logic lives in `lib/weave.ts`.
+## 2. Download
+
+1. Go to the **[Releases page](https://github.com/YewonCALLI/ITAR2026/releases/latest)**.
+2. Under **Assets**, click **`bottle-pattern-studio.zip`** to download it.
+   ([Direct download link](https://github.com/YewonCALLI/ITAR2026/releases/latest/download/bottle-pattern-studio.zip))
+3. Unzip it. On a Mac, double-click it. On Windows, right-click → **Extract All…**
+4. Move the unzipped `bottle-pattern-studio` folder somewhere permanent, such as `Documents`. **Keep every file in that folder together.** The Grasshopper file needs the files next to it.
+
+> ⚠️ **Don't use the green "Code → Download ZIP" button** on the main GitHub page. That gives you the source code, which isn't ready to use. Always download from **Releases**.
+
+Inside the folder you'll find:
+
+| File | What it is |
+|---|---|
+| `ITAR_IRB120_marker_holder_v4.gh` | **The Grasshopper file. This is the one you open.** |
+| `out/` | The drawing app that the tablet opens |
+| `bridge.py`, `grasshopper_receiver.py` | Code the Grasshopper file runs for you. You never open these. |
+| `README.md` | This guide |
+
+## 3. First-time setup
+
+Do this once on the Rhino computer.
+
+1. **Open Rhino 8** and open the bottle/robot model (`.3dm`).
+2. **Open Grasshopper** (type `Grasshopper` in the Rhino command line), then open **`ITAR_IRB120_marker_holder_v4.gh`** from the unzipped folder.
+3. Find the Python component with an `out` output. Once it reads **Bridge running**, the computer is ready to receive drawings.
+4. **If a firewall pop-up appears**, click **Allow**. On Windows, tick **Private networks**. This lets the tablet reach the computer.
+5. On the Rhino computer, open a web browser (Chrome, Safari, Edge…) and go to:
+
+   **http://127.0.0.1:8765/**
+
+   The drawing app opens with the **pairing code** already filled in.
+6. Click **Tablet QR**. A QR code appears.
+7. **Scan the QR code with the tablet's camera** and tap the link. The drawing app opens on the tablet and is already paired. The tablet remembers this, so you only scan once.
+
+> 💡 `127.0.0.1` means "this computer", so that address only works on the Rhino computer. The tablet uses the address in the QR code, which looks like `http://192.168.x.x:8765/`.
+
+## 4. Draw and send to the bottle
+
+1. On the tablet, choose a **pattern mode** in the left bar. Modes are grouped by author (Yewon, Diego).
+2. Choose a **marker colour** and draw. You don't have to use all eight colours. Only colours you actually draw with are sent.
+3. Press **Apply to bottle**.
+4. Look at Rhino: the pattern now wraps around the front of the bottle. You don't need to press anything in Grasshopper.
+
+Press **Guide** in the app at any time to replay the short tutorial.
+
+## 5. Draw it with the robot, one marker at a time
+
+The robot holds one marker, so you draw one colour at a time.
+
+1. In Grasshopper, find the **Value List** connected to the `marker` input and pick a colour, e.g. **Gold**.
+2. The `selected` output now contains only the Gold lines. These are what the robot draws.
+3. Put the Gold marker in the robot and run the robot program.
+4. When it's done, put in the next marker, pick that colour in the Value List, and run again.
+5. Repeat until every colour is done. The `markers` output lists which colours this pattern uses.
+
+**Tips**
+
+- Only change the Value List **after** the robot finishes a colour. The lines update immediately.
+- **Don't press Apply on the tablet while the robot is drawing.** A new pattern replaces the old one immediately. To keep the current pattern, press **bake** first (see below).
+- **bake** (a Grasshopper button) saves every colour into Rhino layers named `Bottle Pattern::Gold`, `Bottle Pattern::Red`, and so on. Pressing it again replaces those layers with the current pattern.
+
+Marker colours and their numbers:
+
+| 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
+|---|---|---|---|---|---|---|---|
+| White | Gold | Silver | Bronze | Red | Blue | Green | Black |
+
+## 6. Example modes
+
+### Weave
+
+Open **Yewon › Weave** in the left bar to design a woven cloth.
+
+- **Draft** (right column): a small grid that repeats into cloth. Each square is one crossing. Black = the vertical thread (warp) is on top, white = the horizontal thread (weft) is on top. Tap a square, or the cloth itself, to flip it.
+- **Colours**: the chips along the top (warp) and left (weft) of the draft give each thread colour A, B or C. Tap a chip to change it. Choose a marker for each of A / B / C. Changing only the colour order turns the same weave into stripes, houndstooth, pinwheels and more.
+- **Columns / Rows** set the draft size, **Repeat ↔ / ↕** how many times it repeats, **Thread** the thread width, and **Fill** how many lines fill each thread (0 = outlines only).
+- Very dense cloth can be too much to send. If you see a "too many points" message, lower Repeat or Fill.
+
+### Legibility: find the smallest readable text
+
+Open **Yewon › Legibility** to test how small text can be and still be read on the bottle.
+
+- It draws the same word ("bottle") in **Spanish, Chinese and Korean** at several font sizes, one row per size.
+- Type the sizes in **Sizes (mm)**, e.g. `30, 40, 50` (1–80 mm).
+- **In our test on the bottle, text was readable from 43 mm.** The Results panel marks smaller sizes as "below" and draws a red line where 43 mm starts.
+- After the robot draws the sheet, tick the sizes you can read. The panel shows the smallest readable size for each language, and **Copy results** copies the table.
+- Measure **Field width** on the real bottle (half its circumference where the text sits) so the sizes come out true.
+
+## 7. Troubleshooting
+
+| Problem | What to do |
+|---|---|
+| The QR link won't open on the tablet | Check that both devices are on the **same Wi-Fi**. If they are, the network is probably blocking device-to-device traffic. Switch both to a phone hotspot. Also check that you clicked **Allow** on the firewall pop-up. |
+| It worked yesterday, but the tablet can't connect today | The computer's network address changes when you switch Wi-Fi. In Grasshopper press **F5** (recompute) or restart Rhino, then show the **Tablet QR** again and rescan. |
+| `out` doesn't say **Bridge running** | Make sure the `.gh` file is still inside the unzipped folder next to `bridge.py` and `out/`. Then restart Rhino. |
+| Red "missing components" in Grasshopper | A plugin isn't installed (usually **RC ABB**). Install it, then restart Rhino. |
+| `Invalid pattern (Unsupported pattern schema)` | The Grasshopper file and the drawing app are from different versions. Download the latest ZIP from Releases again and **restart Rhino**. |
+| I want a new pairing code | Delete the hidden `.pairing-code` file in the folder and restart Rhino. |
+| The drawing app opened from a website link can't send | The app has to be opened from the Rhino computer's address (the QR code), not from a website. |
+
+Good to know: the drawing connection closes when you quit Rhino, and only the most recent pattern is kept, so **bake** anything you want to keep. Photos used in photo modes are processed on the tablet itself and never uploaded anywhere.
+
+## License
+
+This project is released under the **[MIT License](LICENSE)**. You're free to use, change and share it, including in commercial work, as long as you keep the copyright notice.
+
+The project includes some third-party parts, which keep their own licenses:
+
+- **U²-Net** background-removal model (`public/models/u2netp.onnx`): Apache License 2.0, by Xuebin Qin et al.
+- **Pretendard** font: SIL Open Font License 1.1
+- **af Another Sans** font: see its author's license terms
+- **Hershey** single-stroke fonts: public domain (converted with the MIT-licensed `hersheytext` package)
+
+---
+
+# Technical reference
+
+Everything below is for people who want to change the Grasshopper definition or the drawing app. You don't need it to use the studio.
 
 ## Grasshopper component
 
@@ -208,3 +302,13 @@ const source = removeBg ? bg.canvas : image;      // null while removing; show b
 - `bridge.py`: server for the editor and the latest pattern; runs inside Rhino or standalone
 - `grasshopper_receiver.py`: Grasshopper component code
 - `public/fonts/`: Pretendard, af Another Sans
+
+### Publishing a release (maintainers)
+
+Users download from GitHub Releases, so every change to the editor or the `.gh` needs a new release:
+
+1. Run `npm run package`. This creates `dist/bottle-pattern-studio.zip`.
+2. On GitHub, open **Releases → Draft a new release**, create a tag (e.g. `v1.1.0`), and attach `dist/bottle-pattern-studio.zip`. **Keep the file name exactly as is**, because the README's direct download link points to it.
+3. Publish. The download link in this README then serves the new ZIP automatically.
+
+The bottle/robot `.3dm` model isn't in the ZIP. Attach it to the release as well, or say where to get it.

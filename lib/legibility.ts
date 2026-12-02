@@ -315,6 +315,13 @@ export function legibilitySheet(s: LegibilitySettings, palette: number[]): Sheet
   return { layers, width: W, height: H, needed };
 }
 
-/** Parse "3, 4, 5.5" into sizes (1–40 mm), sorted, without repeats. */
+/** Smallest font size (mm) the sheet may use. */
+export const MIN_SIZE = 1;
+/** Largest font size (mm). */
+export const MAX_SIZE = 80;
+/** Smallest size (mm) that was readable when drawn on the bottle by the robot (tested Dec 2026). */
+export const READABLE_FROM = 43;
+
+/** Parse "3, 4, 5.5" into sizes (MIN_SIZE–MAX_SIZE mm), sorted, without repeats. */
 export const parseSizes = (text: string) =>
-  [...new Set(text.split(/[\s,]+/).map(Number).filter((n) => Number.isFinite(n) && n >= 1 && n <= 40))].sort((a, b) => a - b);
+  [...new Set(text.split(/[\s,]+/).map(Number).filter((n) => Number.isFinite(n) && n >= MIN_SIZE && n <= MAX_SIZE))].sort((a, b) => a - b);

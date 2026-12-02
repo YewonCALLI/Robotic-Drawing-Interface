@@ -15,7 +15,7 @@ export function MarkerPicker({ active, counts = [], onPick, onClearMarker }: Pro
   const current = MARKERS[active];
   const used = counts.filter(Boolean).length;
   return (
-    <div className="flex shrink-0 items-center justify-between gap-2 border-b border-rule-soft px-2.5 py-2">
+    <div data-tour="markers" className="flex shrink-0 items-center justify-between gap-2 border-b border-rule-soft px-2.5 py-2">
       <div className="flex items-center gap-1.5 max-[400px]:gap-1" role="group" aria-label="Marker">
         {MARKERS.map((m, i) => (
           <button

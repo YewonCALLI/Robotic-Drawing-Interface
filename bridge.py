@@ -94,6 +94,7 @@ def validate(data):
     """Accept schema 2 (one layer per marker) or schema 1 (a single black layer).
 
     Optional `aspect` (width/height): photo patterns keep these proportions on the bottle.
+    Optional `size` ([width, height] in mm): the pattern is drawn at exactly this size (Legibility).
     """
     if not isinstance(data, dict) or data.get("schema") not in (1, 2):
         raise ValueError("Unsupported pattern schema")
@@ -118,6 +119,12 @@ def validate(data):
         if type(aspect) not in (int, float) or not math.isfinite(aspect) or not 0.05 <= aspect <= 20:
             raise ValueError("Invalid aspect")
         pattern["aspect"] = aspect
+    size = data.get("size")
+    if size is not None:
+        if (not isinstance(size, list) or len(size) != 2
+                or any(type(v) not in (int, float) or not math.isfinite(v) or not 1 <= v <= 2000 for v in size)):
+            raise ValueError("Invalid size")
+        pattern["size"] = [float(v) for v in size]
     return pattern
 
 

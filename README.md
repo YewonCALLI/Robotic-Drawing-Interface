@@ -21,7 +21,7 @@ Draw a pattern on a tablet or phone, see it wrap around a bottle in Rhino, then 
 ## Quick start (Rhino computer)
 
 1. Unzip `bottle-pattern-studio.zip`. It contains the built editor (`out/`), `bridge.py`, `grasshopper_receiver.py` and the Grasshopper definition, so **no Node.js or install** is needed.
-2. In Rhino 8, open the `.3dm`, then open `ITAR_IRB120_marker_holder_v4.ghx.gh` from the unzipped folder. The component starts the server and `out` shows **Bridge running**.
+2. In Rhino 8, open the `.3dm`, then open `Bottle_Drawing_IRB120_v4.gh` from the unzipped folder. The component starts the server and `out` shows **Bridge running**.
 3. If your firewall asks whether Rhino may accept incoming connections, choose **Allow** (macOS) or allow on **private networks** (Windows).
 4. On the same computer, open **http://127.0.0.1:8765/** in a browser. The pairing code fills in automatically. Press **Tablet QR**.
 5. Scan the QR code with the tablet's camera. The editor opens with the code filled in, and the tablet remembers it.
@@ -78,7 +78,7 @@ Inside the folder you'll find:
 
 | File | What it is |
 |---|---|
-| `ITAR_IRB120_marker_holder_v4.gh` | **The Grasshopper file. This is the one you open.** |
+| `Bottle_Drawing_IRB120_v4.gh` | **The Grasshopper file. This is the one you open.** |
 | `out/` | The drawing app that the tablet opens |
 | `bridge.py`, `grasshopper_receiver.py` | Code the Grasshopper file runs for you. You never open these. |
 | `README.md` | This guide |
@@ -88,7 +88,7 @@ Inside the folder you'll find:
 Do this once on the Rhino computer.
 
 1. **Open Rhino 8** and open the bottle/robot model (`.3dm`).
-2. **Open Grasshopper** (type `Grasshopper` in the Rhino command line), then open **`ITAR_IRB120_marker_holder_v4.gh`** from the unzipped folder.
+2. **Open Grasshopper** (type `Grasshopper` in the Rhino command line), then open **`Bottle_Drawing_IRB120_v4.gh`** from the unzipped folder.
 3. Find the Python component with an `out` output. Once it reads **Bridge running**, the computer is ready to receive drawings.
 4. **If a firewall pop-up appears**, click **Allow**. On Windows, tick **Private networks**. This lets the tablet reach the computer.
 5. On the Rhino computer, open a web browser (Chrome, Safari, Edge…) and go to:

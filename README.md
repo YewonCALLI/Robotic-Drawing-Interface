@@ -2,6 +2,15 @@
 
 Draw a repeating tile on a tablet or phone, press **Apply to bottle**, and Rhino 8 / Grasshopper maps it onto the front 180° of the bottle. Strokes are split by marker colour so the robot can draw one marker at a time. The server runs inside Rhino (started by the Grasshopper component), so the Rhino computer never needs a terminal.
 
+<p align="center">
+  <img src="docs/images/bottles.jpg" alt="Six glass bottles drawn by the robot with blue, red and white marker patterns" height="380">
+  &nbsp;
+  <img src="docs/images/robot-setup.jpg" alt="ABB IRB 120 drawing on a bottle, with finished bottles hanging above" height="380">
+</p>
+<p align="center">
+  <sub><b>Left:</b> finished bottles, one marker colour per pass. &nbsp;·&nbsp; <b>Right:</b> the ABB IRB 120 drawing on a bottle in its holder.</sub>
+</p>
+
 ## What you need
 
 - **Rhino 8** (the component is a Python 3 Script component).

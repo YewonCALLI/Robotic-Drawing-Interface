@@ -487,6 +487,15 @@ function travelOrder(strokes: Pt[][]): Pt[][] {
 
 export type MazeResult = { strokes: Pt[][]; points: number };
 
+/**
+ * Grid point → 0–1 field coordinates, clamped: smoothing and the soft edge push can leave points
+ * a hair outside the grid, and Rhino's bridge rejects anything outside 0–1 (NaN becomes 0).
+ */
+export const toUnit = ([x, y]: Pt, cols: number, rows: number): Pt => {
+  const unit = (v: number) => (v > 0 ? (v < 1 ? v : 1) : 0);
+  return [unit(x / (cols - 1)), unit(y / (rows - 1))];
+};
+
 /** From a text mask to pen strokes in 0–1 over the field. */
 export function maze(mask: Mask, s: MazeSettings): MazeResult {
   const { cols, rows } = mask;
@@ -496,7 +505,7 @@ export function maze(mask: Mask, s: MazeSettings): MazeResult {
   for (const { pts, closed } of contours(u, cols, rows)) {
     if (lengthOf(pts) < minLen) continue;
     const smooth = chaikin(chaikin(pts, closed), closed);
-    strokes.push(simplify(smooth, 0.12).map(([x, y]): Pt => [x / (cols - 1), y / (rows - 1)]));
+    strokes.push(simplify(smooth, 0.12).map((p) => toUnit(p, cols, rows)));
   }
   const ordered = travelOrder(strokes);
   return { strokes: ordered, points: ordered.reduce((k, st) => k + st.length, 0) };

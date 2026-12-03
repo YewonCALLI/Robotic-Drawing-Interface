@@ -7,7 +7,7 @@
     "build": "node scripts/copy-ort.mjs && next build",
     "bridge": "python3 bridge.py --bind 0.0.0.0",
     "typecheck": "tsc --noEmit",
-    "package": "npm run build && rm -rf dist && mkdir -p dist/bottle-pattern-studio && cp -R out bridge.py grasshopper_receiver.py README.md *.gh dist/bottle-pattern-studio/ && cd dist && zip -qr bottle-pattern-studio.zip bottle-pattern-studio"
+    "package": "npm run build && node scripts/package.mjs"
   },
   "dependencies": {
     "next": "^15.3.0",

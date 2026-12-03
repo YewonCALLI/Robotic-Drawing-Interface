@@ -14,7 +14,7 @@
  * Works in mask cells (x = column, y = row); output is 0–1 over the field.
  */
 import type { Pt } from './hatch';
-import { chaikin, contours, mazeField, simplify, textDensity, type Mask, type MazeResult, type MazeSettings } from './maze-lines';
+import { chaikin, contours, mazeField, simplify, textDensity, toUnit, type Mask, type MazeResult, type MazeSettings } from './maze-lines';
 
 /** Distance between neighbouring points on the line, as a share of the local line spacing. */
 const EDGE = 0.5;
@@ -326,7 +326,7 @@ export function grow(mask: Mask, s: MazeSettings, progress?: (r: MazeResult) => 
       });
     }
     loop.push(loop[0]);
-    const stroke = simplify(chaikin(loop, true), 0.15).map(([px, py]): Pt => [px / (W - 1), py / (H - 1)]);
+    const stroke = simplify(chaikin(loop, true), 0.15).map((p) => toUnit(p, W, H));
     return { strokes: [stroke], points: stroke.length };
   };
 

@@ -6,7 +6,7 @@
  * lib/legibility.ts.
  */
 import { useMemo, useState } from 'react';
-import { FONTS, LANGUAGES, legibilitySheet, parseSizes, type FontId, type Language, type LegibilitySettings, type StrokeMode } from '@/lib/legibility';
+import { FONTS, LANGUAGES, legibilitySheet, parseSizes, READABLE_FROM, type FontId, type Language, type LegibilitySettings, type StrokeMode } from '@/lib/legibility';
 import { MAX_POINTS } from '@/lib/photo';
 import { Button } from '../../Button';
 import { MarkerPicker } from '../../MarkerPicker';
@@ -20,15 +20,13 @@ const DEFAULT_SETTINGS: LegibilitySettings = {
   // One word each, all meaning "bottle", so the languages are compared on the same idea.
   texts: { sp: 'Botella', zh: '瓶子', ko: '병' },
   enabled: { sp: true, zh: true, ko: true },
-  sizes: [4, 6, 8, 10],
+  sizes: [30, 40, 50],
   font: 'sans',
   weight: 400,
   stroke: 'centreline',
   labels: true,
   fieldWidth: 110, // mm: half the bottle's circumference where the band sits (π × radius)
 };
-/** The highest the sheet may be on the bottle (mm) before Grasshopper shrinks it to fit. */
-const DEFAULT_MAX_HEIGHT = 90;
 /** Marker for the labels, then each language (index into MARKERS: all 7 Black). */
 const DEFAULT_PALETTE = [7, ...LANGUAGES.map(() => 7)];
 const PARTS = ['Labels', ...LANGUAGES.map((l) => l.name)];
@@ -41,7 +39,6 @@ type Result = Record<number, Partial<Record<Language, boolean>>>;
 function useLegibilityMode({ say }: ModeContext): ModeView {
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
   const [sizesText, setSizesText] = useState(DEFAULT_SETTINGS.sizes.join(', '));
-  const [maxHeight, setMaxHeight] = useState(DEFAULT_MAX_HEIGHT);
   const [palette, setPalette] = useState(DEFAULT_PALETTE);
   const [slot, setSlot] = useState(1); // whose colour the MarkerPicker sets
   const [results, setResults] = useState<Result>({});
@@ -50,8 +47,6 @@ function useLegibilityMode({ say }: ModeContext): ModeView {
   const aspect = sheet.width / sheet.height;
   const points = countPoints(sheet.layers);
   const tooMany = points > MAX_POINTS;
-  const tooTall = sheet.height > maxHeight;
-  const tooWide = sheet.needed > settings.fieldWidth;
 
   const update = (patch: Partial<LegibilitySettings>) => {
     setSettings((s) => ({ ...s, ...patch }));
@@ -117,7 +112,6 @@ function useLegibilityMode({ say }: ModeContext): ModeView {
         </div>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
           <NumberField label="Field width (mm)" value={settings.fieldWidth} min={40} max={400} onChange={(fieldWidth) => update({ fieldWidth })} />
-          <NumberField label="Max height (mm)" value={maxHeight} min={10} max={400} onChange={setMaxHeight} />
           <Segmented
             label="Colour for"
             value={slot}
@@ -135,10 +129,8 @@ function useLegibilityMode({ say }: ModeContext): ModeView {
         </div>
       </div>
 
-      <p className={`m-0 min-h-[29px] shrink-0 border-t border-rule-soft px-3 py-1.5 text-note ${tooMany || tooTall || tooWide ? 'text-accent' : 'text-sub'}`}>
+      <p className={`m-0 min-h-[29px] shrink-0 border-t border-rule-soft px-3 py-1.5 text-note ${tooMany ? 'text-accent' : 'text-sub'}`}>
         Sheet {Math.round(sheet.width)} × {Math.round(sheet.height)} mm · {points.toLocaleString()} points
-        {tooTall && ` — taller than ${maxHeight} mm: the bottle will shrink it, so sizes won't be true. Use fewer sizes.`}
-        {tooWide && ` — the rows need ${Math.round(sheet.needed)} mm but the field is ${settings.fieldWidth} mm: the bottle will shrink it, so sizes won't be true. Shorten the samples or drop the largest size.`}
         {tooMany && ' — too many points'}
       </p>
     </>
@@ -156,9 +148,14 @@ function useLegibilityMode({ say }: ModeContext): ModeView {
             </tr>
           </thead>
           <tbody>
-            {settings.sizes.map((size) => (
-              <tr key={size} className="border-t border-rule-soft">
-                <td className="py-1 text-ink tabular-nums">{size} mm</td>
+            {settings.sizes.map((size, i) => (
+              <tr
+                key={size}
+                className={size >= READABLE_FROM && (i === 0 || settings.sizes[i - 1] < READABLE_FROM) ? 'border-t-2 border-accent' : 'border-t border-rule-soft'}
+              >
+                <td className={`py-1 tabular-nums ${size < READABLE_FROM ? 'text-sub' : 'text-ink'}`}>
+                  {size} mm{size < READABLE_FROM && <span className="pl-1 text-meta">below</span>}
+                </td>
                 {shown.map((l) => (
                   <td key={l.id} className="py-1">
                     <input
@@ -174,6 +171,9 @@ function useLegibilityMode({ say }: ModeContext): ModeView {
             ))}
           </tbody>
         </table>
+        <p className="m-0 text-note text-accent">
+          Tested on the bottle: readable from <b>{READABLE_FROM} mm</b>. Rows marked “below” are smaller than that; the red line marks where readable sizes start.
+        </p>
         <p className="m-0 text-note text-ink">
           Smallest readable:{' '}
           {shown.map((l, i) => (
@@ -198,7 +198,8 @@ function useLegibilityMode({ say }: ModeContext): ModeView {
   function payload() {
     if (!sheet.layers.length) return 'Type a sample in at least one language.';
     if (tooMany) return `Too detailed to send (${points.toLocaleString()} points, max ${MAX_POINTS.toLocaleString()}). Use fewer sizes or shorter text.`;
-    return { layers: sheet.layers, aspect };
+    // Send the real size in mm so Grasshopper draws 8 mm as 8 mm instead of scaling the sheet to fit.
+    return { layers: sheet.layers, aspect, size: [sheet.width, sheet.height] as [number, number] };
   }
 
   return { main, side, payload };

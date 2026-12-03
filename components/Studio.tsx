@@ -72,14 +72,14 @@ export function Studio() {
       say(payload, true);
       return;
     }
-    const { layers, aspect } = payload;
+    const { layers, aspect, size } = payload;
     setSending(true);
     say('Sending pattern…');
     try {
       const response = await fetch('/api/pattern', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-Pattern-Key': key },
-        body: JSON.stringify({ schema: 2, center: CENTER, layers, ...(aspect ? { aspect } : {}) }),
+        body: JSON.stringify({ schema: 2, center: CENTER, layers, ...(aspect ? { aspect } : {}), ...(size ? { size } : {}) }),
       });
       const result = (await response.json().catch(() => ({}))) as { version?: number; error?: string };
       if (!response.ok) throw new Error(result.error || 'Could not send the pattern.');
@@ -111,20 +111,20 @@ export function Studio() {
           <>
             {/* narrow screens: the bar slides over the stage; tap outside to close */}
             <div aria-hidden className="absolute inset-0 z-10 bg-ink/20 wide:hidden" onClick={() => setNavOpen(false)} />
-            <div className="absolute inset-y-0 left-0 z-20 border-r border-ink shadow-lg wide:static wide:shadow-none">
+            <div data-tour="library" className="absolute inset-y-0 left-0 z-20 border-r border-ink shadow-lg wide:static wide:shadow-none">
               <ModeSidebar mode={mode} onPick={pick} />
             </div>
           </>
         )}
 
       <div className="flex min-h-0 min-w-0 flex-1 flex-col wide:grid wide:grid-cols-[minmax(0,1fr)_min(320px,38vw)]">
-        <section aria-label="Pattern" className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+        <section aria-label="Pattern" data-tour="pattern" className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           <ModeBoundary key={mode} name={label}>{view.main}</ModeBoundary>
         </section>
 
         {/* portrait: a two-up strip under the stage; wide: the right column */}
         <aside className="grid min-w-0 shrink-0 grid-cols-2 border-t border-ink wide:block wide:min-h-0 wide:overflow-y-auto wide:border-t-0 wide:border-l">
-          <div className="min-w-0 border-r border-rule-soft wide:border-r-0">
+          <div data-tour="preview" className="min-w-0 border-r border-rule-soft wide:border-r-0">
             <ModeBoundary key={mode} name={label}>{view.side}</ModeBoundary>
           </div>
 

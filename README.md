@@ -2,7 +2,6 @@
 
 Draw a pattern on a tablet or phone, see it wrap around a bottle in Rhino, then have an **ABB IRB 120** robot arm draw it on the real bottle with markers.
 
-<<<<<<< HEAD
 <p align="center">
   <img src="docs/images/bottles.jpg" alt="Six glass bottles drawn by the robot with blue, red and white marker patterns" height="380">
   &nbsp;
@@ -38,9 +37,6 @@ Draw a pattern on a tablet or phone, see it wrap around a bottle in Rhino, then 
 4. Optionally press **bake** to save every marker into Rhino layers (`Bottle Pattern::Gold`, …). Pressing it again replaces those layers' contents with the current pattern.
 
 Value List contents (name = value):
-=======
-You don't need to write code or use a terminal. If you can open a file in Rhino and Grasshopper, you can use this.
->>>>>>> f28a547dd14c470bed8d576bfc4b8e63df397e5f
 
 ```
  Tablet / phone            Rhino computer                  Robot
